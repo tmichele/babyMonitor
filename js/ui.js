@@ -58,6 +58,37 @@ export function formatTime(ms) {
   return new Date(ms).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+/** Durata in HH:MM:SS (o MM:SS sotto l'ora). */
+export function formatDuration(ms) {
+  const total = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  const two = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${two(m)}:${two(sec)}` : `${two(m)}:${two(sec)}`;
+}
+
+/** Durata leggibile: "42 min", "1 h 05 min", "meno di un minuto". */
+export function formatDurationWords(ms) {
+  const minutes = Math.round((Number(ms) || 0) / 60000);
+  if (minutes < 1) return 'meno di un minuto';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  return `${h} h ${String(m).padStart(2, '0')} min`;
+}
+
+export const EVENT_TYPE_LABELS = { motion: '🏃 Movimento', cry: '🔊 Pianto', nap: '😴 Riposino' };
+
+/** Riga di un evento (camera e visualizzatore condividono il formato). */
+export function eventRowHtml(e, at) {
+  const type = EVENT_TYPE_LABELS[e.type] || e.type;
+  const detail = e.type === 'nap' ? escapeHtml(e.label || '') : `${escapeHtml(e.label || '')} (liv. ${e.level})`;
+  return `<li data-level="${e.level || 0}"><span class="ev-time">${formatTime(at)}</span>
+    <span class="ev-type">${type}</span>
+    <span class="ev-label">${detail}</span></li>`;
+}
+
 export function formatAgo(ms, now = Date.now()) {
   if (!ms) return 'mai';
   const s = Math.max(0, Math.round((now - ms) / 1000));

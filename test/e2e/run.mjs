@@ -169,6 +169,8 @@ try {
   check(camDoc.name === 'Cameretta', `documento camera pubblicato con nome (${camDoc.name})`);
   check(camDoc.status === 'online' && camDoc.monitoring === true, 'stato online');
   check(camDoc.settings && camDoc.settings.motionSensitivity === 5, 'impostazioni pubblicate');
+  check(typeof camDoc.napStartedAt === 'number', 'timer del riposino avviato e pubblicato');
+  check(!(await cam.$eval('#nap-row', (e) => e.hidden)) && /^\d\d:\d\d$/.test(await cam.$eval('#nap-time', (e) => e.textContent)), 'timer del riposino visibile sulla camera');
   const camBattery = await waitFor(() => cam.evaluate(() => {
     const entries = window.__fakeFirestore.list('users/').filter(([p]) => /^users\/[^/]+\/cameras\/[^/]+$/.test(p));
     return entries.length && entries[0][1].battery ? entries[0][1].battery : null;
@@ -204,6 +206,18 @@ try {
   check(/%/.test(await view.$eval('.cam-meta', (e) => e.textContent)), 'batteria remota nell\'elenco camere');
   await waitFor(() => view.$eval('#cry-score', (e) => /punteggio \d+/.test(e.textContent)), { label: 'livelli sincronizzati' });
   check(true, 'livelli ricevuti dal visualizzatore');
+
+  console.log('3b. Riposino dal visualizzatore');
+  await waitFor(() => view.$eval('#nap-time', (e) => /^\d\d:\d\d$/.test(e.textContent)), { label: 'timer riposino sul visualizzatore' });
+  check(true, 'il visualizzatore mostra il timer del riposino');
+  const napBefore = await cam.evaluate(() => window.__fakeFirestore.list('users/').find(([p]) => /\/cameras\/[^/]+$/.test(p))[1].napStartedAt);
+  await new Promise((r) => setTimeout(r, 1100));
+  await view.click('#nap-restart');
+  await waitFor(() => cam.evaluate((prev) => {
+    const d = window.__fakeFirestore.list('users/').find(([p]) => /\/cameras\/[^/]+$/.test(p))[1];
+    return d.napStartedAt > prev;
+  }, napBefore), { label: 'riavvio remoto del riposino' });
+  check(true, 'il riavvio dal visualizzatore aggiorna il timer sulla camera');
 
   console.log('4. Sensibilità remota (pagina impostazioni)');
   await goSub(view, 'viewer', 'settings');

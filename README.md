@@ -23,6 +23,7 @@ Cloud Firestore): i dati sono visibili solo a chi accede con lo stesso account.
 | Avvisi | Banner, beep, vibrazione e notifiche di sistema quando movimento/pianto superano il livello scelto; avviso se la camera va offline. |
 | Scarsa luce | **Modalità notte** sulla camera (esposizione al massimo, 10 fps, con indicazione dei controlli accettati dal telefono); codec impostato per privilegiare dettaglio e risoluzione; cursore **Visione notturna** sul visualizzatore (gamma, luminosità, contrasto, bianco e nero) applicato al video ricevuto senza costi per la camera. |
 | Solo audio in background | Su Android, a schermo spento o con l'app in secondo piano, l'analisi del pianto gira in un AudioWorklet e continua insieme all'audio in diretta; il visualizzatore mostra "solo audio" e il movimento riprende quando lo schermo si riaccende. |
+| Timer del riposino | Parte con il monitoraggio ed è visibile su camera e visualizzatore; "Riavvia" (anche da remoto) lo azzera e registra la durata del riposino precedente negli eventi; anche lo stop del monitoraggio la registra. |
 | Batteria | Livello del dispositivo locale sempre nella barra in alto; la camera pubblica il proprio e il visualizzatore lo mostra in elenco e dettaglio, con avviso sotto il 15 % se non in carica (Battery Status API: Chrome/Android; su iPhone e Firefox "n/d"). |
 | Avvio automatico del video | Il visualizzatore può aprire da solo il video in diretta quando scatta un avviso di pianto o movimento. |
 | Comodità | Schermo tenuto acceso (Wake Lock, disattivabile), modalità "schermo scuro" per la notte, zoom e schermo intero sul video, scelta della videocamera, PWA installabile. |
@@ -110,9 +111,10 @@ Entrambi passano per un `LevelTracker` che mantiene un livello raggiunto per alm
 ```
 users/{uid}/cameras/{cameraId}
   name, status: online|offline, monitoring, lastSeen (server), settings {...},
-  motion { score, level }, cry { score, level }
+  motion { score, level }, cry { score, level }, napStartedAt (ms, null se fermo)
 users/{uid}/cameras/{cameraId}/events/{eventId}
   type: motion|cry, level 1..3, score, label, ts (server), tsLocal
+  type: nap, durationMs, startedAt, label, ts (server), tsLocal
 users/{uid}/cameras/{cameraId}/calls/{callId}          ← segnalazione WebRTC (temporanea)
   status: requested|offered|answered|ended, viewerId, offer, answer
   cameraCandidates/*, viewerCandidates/*
