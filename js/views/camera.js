@@ -600,9 +600,12 @@ export function renderCamera(root) {
         stream: state.stream,
         callsRef: callsCol(cameraId),
         sessionId: state.sessionId,
-        onViewersChange: ({ connected, total }) => {
+        onViewersChange: ({ connected, watching, listening, total }) => {
           el.viewers.hidden = total === 0;
-          el.viewers.textContent = connected ? `👁 ${connected} in visione` : '⏳ connessione…';
+          const parts = [];
+          if (watching) parts.push(`👁 ${watching} in visione`);
+          if (listening) parts.push(`🎧 ${listening} in ascolto`);
+          el.viewers.textContent = connected ? parts.join(' · ') : '⏳ connessione…';
         },
       });
       await state.streamer.start();

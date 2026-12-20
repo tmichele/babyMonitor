@@ -27,6 +27,7 @@ const DEFAULT_PREFS = {
   batteryAlert: true,
   nightLevel: 0,
   nightGray: false,
+  autoListen: false,
 };
 
 export function renderViewer(root) {
@@ -67,10 +68,18 @@ export function renderViewer(root) {
           </div>
         </div>
         <div class="actions">
+          <button id="v-listen" class="btn big">🎧 Ascolta</button>
+          <button id="v-listen-stop" class="btn danger big" hidden>⏹ Ferma ascolto</button>
           <button id="v-start" class="btn primary big">▶ Avvia video</button>
           <button id="v-stop" class="btn danger big" hidden>■ Ferma video</button>
           <button id="v-mute" class="btn" hidden>🔈 Audio attivo</button>
         </div>
+        <div class="listen-row" id="listen-row" hidden>
+          <span id="listen-status">🎧 In ascolto</span>
+          <div class="meter listen-meter"><div class="meter-fill" id="listen-meter"></div></div>
+          <button id="listen-unmute" class="btn small" hidden>🔊 Attiva audio</button>
+        </div>
+        <audio id="v-audio" autoplay></audio>
         <p class="muted small" id="v-msg" hidden></p>
         <div class="night-row">
           <label class="range grow">🌙 Visione notturna <span id="n-level-v">off</span>
@@ -114,6 +123,7 @@ export function renderViewer(root) {
       <label class="check"><input type="checkbox" id="p-sound"> Suono</label>
       <label class="check"><input type="checkbox" id="p-vibration"> Vibrazione</label>
       <label class="check"><input type="checkbox" id="p-autovideo"> Avvia il video automaticamente quando scatta un avviso</label>
+      <label class="check"><input type="checkbox" id="p-autolisten"> Avvia l'ascolto (solo audio) appena la camera è online</label>
       <label class="check"><input type="checkbox" id="p-offline"> Avvisa se la camera va offline</label>
       <label class="check"><input type="checkbox" id="p-battery"> Avvisa se la batteria della camera è sotto il ${LOW_BATTERY} %</label>
       <label class="check"><input type="checkbox" id="p-awake"> Tieni lo schermo acceso</label>
@@ -155,6 +165,13 @@ export function renderViewer(root) {
     vStart: $('#v-start', root),
     vStop: $('#v-stop', root),
     vMute: $('#v-mute', root),
+    vListen: $('#v-listen', root),
+    vListenStop: $('#v-listen-stop', root),
+    listenRow: $('#listen-row', root),
+    listenStatus: $('#listen-status', root),
+    listenMeter: $('#listen-meter', root),
+    listenUnmute: $('#listen-unmute', root),
+    audio: $('#v-audio', root),
     vMsg: $('#v-msg', root),
     preview: $('#v-preview', root),
     zOut: $('#z-out', root),
@@ -167,6 +184,7 @@ export function renderViewer(root) {
     pVibration: $('#p-vibration', root),
     pOffline: $('#p-offline', root),
     pAutoVideo: $('#p-autovideo', root),
+    pAutoListen: $('#p-autolisten', root),
     pBattery: $('#p-battery', root),
     pAwake: $('#p-awake', root),
     pNotify: $('#p-notify', root),
@@ -196,6 +214,11 @@ export function renderViewer(root) {
     unsubDoc: null,
     unsubEvents: null,
     stream: null,
+    listen: null,
+    resumeListen: false,
+    listenMeterTimer: null,
+    listenCtx: null,
+    autoListenTried: null,
     lastAlert: { motion: 0, cry: 0 },
     wasOnline: null,
     lowBatteryAlerted: false,
@@ -216,6 +239,7 @@ export function renderViewer(root) {
     el.pVibration.checked = !!viewerPrefs.vibration;
     el.pOffline.checked = !!viewerPrefs.offlineAlert;
     el.pAutoVideo.checked = !!viewerPrefs.autoVideo;
+    el.pAutoListen.checked = !!viewerPrefs.autoListen;
     el.pBattery.checked = !!viewerPrefs.batteryAlert;
     el.pAwake.checked = !!viewerPrefs.keepAwake;
     updateNotifyUi();
@@ -250,12 +274,13 @@ export function renderViewer(root) {
     viewerPrefs.vibration = el.pVibration.checked;
     viewerPrefs.offlineAlert = el.pOffline.checked;
     viewerPrefs.autoVideo = el.pAutoVideo.checked;
+    viewerPrefs.autoListen = el.pAutoListen.checked;
     viewerPrefs.batteryAlert = el.pBattery.checked;
     viewerPrefs.keepAwake = el.pAwake.checked;
     prefs.setViewerPrefs(viewerPrefs);
     applyPrefsToUi();
   }
-  [el.pMotion, el.pCry, el.pSound, el.pVibration, el.pOffline, el.pAutoVideo, el.pBattery, el.pAwake].forEach((i) => i.addEventListener('change', savePrefs));
+  [el.pMotion, el.pCry, el.pSound, el.pVibration, el.pOffline, el.pAutoVideo, el.pAutoListen, el.pBattery, el.pAwake].forEach((i) => i.addEventListener('change', savePrefs));
   el.pNotify.addEventListener('click', async () => {
     const res = await requestNotifications();
     if (res === 'granted') toast('Notifiche abilitate', 'ok');
@@ -295,6 +320,7 @@ export function renderViewer(root) {
     if (viewerPrefs.vibration) vibrate(type === 'cry' ? [300, 100, 300, 100, 300] : [200, 100, 200]);
     const shown = notify(title, message, { level });
     if (viewerPrefs.autoVideo && (type === 'cry' || type === 'motion') && !state.stream && !el.vStart.disabled) {
+      // startStream mette in pausa l'ascolto e lo riprende alla chiusura del video.
       showMsg('Avvio automatico del video per l\'avviso…');
       startStream();
     }
@@ -352,7 +378,11 @@ export function renderViewer(root) {
 
   // ----- dettaglio -----
   function selectCamera(id, { scroll = false } = {}) {
-    if (state.selectedId !== id) stopStream();
+    if (state.selectedId !== id) {
+      state.resumeListen = false;
+      stopListen();
+      stopStream();
+    }
     if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
     state.selectedId = id;
     prefs.setSelectedCamera(id);
@@ -454,6 +484,11 @@ export function renderViewer(root) {
       updateRemoteLabels();
     }
     el.vStart.disabled = !online;
+    el.vListen.disabled = !online;
+    if (online && viewerPrefs.autoListen && !state.listen && !state.stream && state.autoListenTried !== state.selectedId) {
+      state.autoListenTried = state.selectedId;
+      startListen();
+    }
   }
 
   function renderEvents(events) {
@@ -562,6 +597,11 @@ export function renderViewer(root) {
     if (!state.selectedId || state.stream) return;
     unlockAudio();
     showMsg('');
+    if (state.listen) {
+      // Il video porta già l'audio: l'ascolto riprende quando il video viene fermato.
+      state.resumeListen = true;
+      await stopListen();
+    }
     el.video.muted = false;
     el.vMute.textContent = '🔈 Audio attivo';
     state.stream = new ViewerStream({
@@ -580,9 +620,114 @@ export function renderViewer(root) {
     state.stream?.stop();
     state.stream = null;
     setConn('idle');
+    if (state.resumeListen) {
+      state.resumeListen = false;
+      startListen();
+    }
   }
   el.vStart.addEventListener('click', startStream);
-  el.vStop.addEventListener('click', stopStream);
+  el.vStop.addEventListener('click', () => {
+    stopStream();
+  });
+
+  // ----- ascolto (solo audio): pochi kbit/s, continua anche con la camera a schermo spento -----
+  const LISTEN_LABELS = {
+    requesting: '🎧 Richiesta inviata…',
+    connecting: '🎧 Connessione…',
+    connected: '🎧 In ascolto',
+    disconnected: '🎧 Segnale perso…',
+  };
+  function setListen(status, message) {
+    if (status === 'muted') {
+      el.listenUnmute.hidden = false;
+      el.listenStatus.textContent = '🎧 Audio bloccato dal browser';
+      return;
+    }
+    const active = status !== 'idle' && status !== 'error';
+    el.listenRow.hidden = !active;
+    el.vListen.hidden = active;
+    el.vListenStop.hidden = !active;
+    el.listenStatus.textContent = LISTEN_LABELS[status] || '🎧';
+    if (status === 'connected') startListenMeter();
+    else stopListenMeter();
+    if (status === 'error') {
+      if (message) toast(`Ascolto non avviato: ${message}`, 'error', 6000);
+      showMsg(message ? `Ascolto non avviato: ${message}` : 'Ascolto non avviato.', 'error');
+    }
+    if (status === 'error' || status === 'idle') state.listen = null;
+  }
+
+  async function startListen() {
+    if (!state.selectedId || state.listen || state.stream) return;
+    unlockAudio();
+    el.audio.muted = false;
+    el.listenUnmute.hidden = true;
+    state.listen = new ViewerStream({
+      callsRef: callsCol(state.selectedId),
+      videoEl: el.audio,
+      viewerId: getDeviceId(),
+      kind: 'audio',
+      onStatus: setListen,
+    });
+    try {
+      await state.listen.start();
+    } catch (err) {
+      setListen('error', err.message);
+    }
+  }
+  async function stopListen() {
+    const l = state.listen;
+    state.listen = null;
+    await l?.stop();
+    setListen('idle');
+  }
+  el.vListen.addEventListener('click', startListen);
+  el.vListenStop.addEventListener('click', () => {
+    state.resumeListen = false;
+    stopListen();
+  });
+  el.listenUnmute.addEventListener('click', () => {
+    el.audio.muted = false;
+    el.audio.play().then(() => {
+      el.listenUnmute.hidden = true;
+      el.listenStatus.textContent = LISTEN_LABELS.connected;
+    }).catch(() => {});
+  });
+
+  // Indicatore del livello sonoro ricevuto: conferma che l'audio sta arrivando.
+  function startListenMeter() {
+    stopListenMeter();
+    const stream = state.listen?.remoteStream;
+    if (!stream || !stream.getAudioTracks().length) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      state.listenCtx = new Ctx();
+      const source = state.listenCtx.createMediaStreamSource(stream);
+      const analyser = state.listenCtx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+      state.listenMeterTimer = setInterval(() => {
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) {
+          const x = (data[i] - 128) / 128;
+          sum += x * x;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        setMeter(el.listenMeter, Math.min(100, rms * 300));
+      }, 100);
+    } catch (err) {
+      console.info('Indicatore audio non disponibile', err);
+    }
+  }
+  function stopListenMeter() {
+    if (state.listenMeterTimer) clearInterval(state.listenMeterTimer);
+    state.listenMeterTimer = null;
+    state.listenCtx?.close().catch(() => {});
+    state.listenCtx = null;
+    setMeter(el.listenMeter, 0);
+  }
   // ----- visione notturna (filtro sul video ricevuto, nessun costo per la camera) -----
   function applyNightFilter() {
     const level = Number(viewerPrefs.nightLevel) || 0;
@@ -643,6 +788,8 @@ export function renderViewer(root) {
       showSubpage(root, null);
       zoom.destroy();
       fullscreen.destroy();
+      state.resumeListen = false;
+      stopListen();
       stopStream();
     state.unsubList?.();
     state.unsubDoc?.();

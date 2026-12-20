@@ -295,14 +295,35 @@ try {
   await waitFor(() => view.$eval('#motion-label', (e) => e.textContent !== 'Non disponibile'), { label: 'movimento di nuovo disponibile' });
   check(true, 'tornando in primo piano il movimento riprende');
 
+  console.log('5c. Ascolto (solo audio)');
+  await goSub(view, 'viewer', 'settings');
+  await view.uncheck('#p-autovideo');
+  await goSub(view, 'viewer', '');
+  await view.click('#v-listen');
+  await waitFor(() => view.$eval('#listen-status', (e) => e.textContent === '🎧 In ascolto'), { timeout: 30000, label: 'ascolto connesso' });
+  const listenTracks = await view.$eval('#v-audio', (a) => ({ audio: a.srcObject?.getAudioTracks().length || 0, video: a.srcObject?.getVideoTracks().length || 0 }));
+  check(listenTracks.audio === 1 && listenTracks.video === 0, `l'ascolto riceve solo audio (${JSON.stringify(listenTracks)})`);
+  await waitFor(() => cam.$eval('#cam-viewers', (e) => /1 in ascolto/.test(e.textContent)), { label: 'contatore in ascolto sulla camera' });
+  check(true, 'la camera conta 1 in ascolto');
+  await waitFor(() => view.$eval('#listen-meter', (e) => parseFloat(e.style.width) > 0), { label: 'indicatore audio' });
+  check(true, 'l\'indicatore di livello sonoro si muove');
+  await view.click('#v-start');
+  await waitFor(() => view.$eval('#listen-row', (e) => e.hidden), { label: 'ascolto in pausa durante il video' });
+  await waitFor(() => view.$eval('#v-conn', (e) => e.textContent === 'In diretta'), { timeout: 30000, label: 'video dopo ascolto' });
+  check(true, 'avviando il video l\'ascolto va in pausa');
+  await view.click('#v-stop');
+  await waitFor(() => view.$eval('#listen-status', (e) => e.textContent === '🎧 In ascolto'), { timeout: 30000, label: 'ascolto ripreso' });
+  check(true, 'fermando il video l\'ascolto riprende da solo');
+  await view.click('#v-listen-stop');
+  await waitFor(() => view.$eval('#listen-row', (e) => e.hidden), { label: 'ascolto fermato' });
+  await waitFor(() => cam.evaluate(() => window.__fakeFirestore.list('users/').filter(([p]) => /\/calls\//.test(p)).length === 0), { label: 'pulizia chiamate ascolto' });
+  check(true, 'ascolto fermato e chiamate ripulite');
+
   console.log('5b. Seconda scheda camera sullo stesso dispositivo');
   const cam2 = await context.newPage();
   attach(cam2, 'camera2');
   await cam2.goto(base + '#/camera');
   await cam2.waitForSelector('#cam-start');
-  await goSub(view, 'viewer', 'settings');
-  await view.uncheck('#p-autovideo');
-  await goSub(view, 'viewer', '');
   await cam2.click('#cam-start');
   await waitFor(() => cam2.$eval('#cam-status', (e) => e.textContent === 'In ascolto'), { label: 'seconda scheda in ascolto' });
   await waitFor(() => cam.$eval('#cam-status', (e) => e.textContent === 'Non attiva'), { label: 'prima scheda fermata' });
