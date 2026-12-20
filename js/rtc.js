@@ -80,28 +80,32 @@ export class CameraStreamer {
   }
 
   /** Si aggiudica la richiesta: se un'altra scheda camera l'ha già presa, non risponde. */
+  /** Restituisce i dati della richiesta ({ kind }) se aggiudicata, null altrimenti. */
   async claimRequest(callRef) {
     try {
       return await S.runTransaction(db, async (tx) => {
         const snap = await tx.get(callRef);
-        if (!snap.exists() || snap.data().status !== 'requested') return false;
+        if (!snap.exists() || snap.data().status !== 'requested') return null;
         tx.update(callRef, { status: 'claimed', cameraSession: this.sessionId });
-        return true;
+        return { kind: snap.data().kind === 'audio' ? 'audio' : 'video' };
       });
     } catch (err) {
       console.warn('Richiesta non aggiudicata', err);
-      return false;
+      return null;
     }
   }
 
   async handleRequest(callRef) {
-    if (!(await this.claimRequest(callRef))) return;
+    const request = await this.claimRequest(callRef);
+    if (!request) return;
     const pc = new RTCPeerConnection(rtcConfig());
-    const peer = { pc, unsubs: [], disconnectTimer: null };
+    const peer = { pc, kind: request.kind, unsubs: [], disconnectTimer: null };
     this.peers.set(callRef.id, peer);
     this.emitViewers();
 
-    this.stream.getTracks().forEach((track) => {
+    // Solo ascolto: si invia la sola traccia audio (pochi kbit/s, funziona anche a schermo spento).
+    const tracks = request.kind === 'audio' ? this.stream.getAudioTracks() : this.stream.getTracks();
+    tracks.forEach((track) => {
       const sender = pc.addTrack(track, this.stream);
       if (track.kind === 'video') tuneVideoSender(sender);
     });
@@ -175,8 +179,15 @@ export class CameraStreamer {
 
   emitViewers() {
     let connected = 0;
-    for (const p of this.peers.values()) if (p.pc.connectionState === 'connected') connected++;
-    this.onViewersChange({ connected, total: this.peers.size });
+    let watching = 0;
+    let listening = 0;
+    for (const p of this.peers.values()) {
+      if (p.pc.connectionState !== 'connected') continue;
+      connected++;
+      if (p.kind === 'audio') listening++;
+      else watching++;
+    }
+    this.onViewersChange({ connected, watching, listening, total: this.peers.size });
   }
 
   async stop() {
@@ -206,9 +217,11 @@ export class CameraStreamer {
 
 /** Lato visualizzatore: richiede il flusso a una camera e lo mostra in un <video>. */
 export class ViewerStream {
-  constructor({ callsRef, videoEl, viewerId, onStatus = () => {} }) {
+  constructor({ callsRef, videoEl, viewerId, kind = 'video', onStatus = () => {} }) {
     this.callsRef = callsRef;
-    this.videoEl = videoEl;
+    this.videoEl = videoEl; // <video> per il video, <audio> per il solo ascolto
+    this.kind = kind === 'audio' ? 'audio' : 'video';
+    this.remoteStream = null;
     this.viewerId = viewerId;
     this.onStatus = onStatus;
     this.pc = null;
@@ -224,6 +237,7 @@ export class ViewerStream {
     const pc = new RTCPeerConnection(rtcConfig());
     this.pc = pc;
     const remote = new MediaStream();
+    this.remoteStream = remote;
     this.videoEl.srcObject = remote;
     pc.ontrack = (e) => {
       (e.streams[0]?.getTracks() || [e.track]).forEach((t) => {
@@ -246,6 +260,7 @@ export class ViewerStream {
 
     this.callRef = await S.addDoc(this.callsRef, {
       status: 'requested',
+      kind: this.kind,
       viewerId: this.viewerId,
       createdAt: S.serverTimestamp(),
     });

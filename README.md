@@ -20,6 +20,7 @@ Cloud Firestore): i dati sono visibili solo a chi accede con lo stesso account.
 | Livelli stabili | Media mobile esponenziale + tenuta del livello (2,5 s) per evitare sfarfallii; sensibilità 1–10 per movimento e pianto, regolabile anche **dal visualizzatore**. |
 | Eventi | Registrati su Firestore quando un livello sale (soglia minima e cooldown configurabili); elenco degli ultimi 50 sul visualizzatore. |
 | Video live | WebRTC (audio + video) con segnalazione via Firestore; STUN di Google di default, TURN opzionale. |
+| Ascolto continuo | Pulsante **Ascolta**: flusso WebRTC di solo audio (pochi kbit/s), con indicatore del livello sonoro; funziona anche con la camera in solo audio a schermo spento, tiene viva la scheda del visualizzatore in background e si mette in pausa da solo quando parte il video, riprendendo dopo. Opzione per avviarlo appena la camera è online. |
 | Avvisi | Banner, beep, vibrazione e notifiche di sistema quando movimento/pianto superano il livello scelto; avviso se la camera va offline. |
 | Scarsa luce | **Modalità notte** sulla camera (esposizione al massimo, 10 fps, con indicazione dei controlli accettati dal telefono); codec impostato per privilegiare dettaglio e risoluzione; cursore **Visione notturna** sul visualizzatore (gamma, luminosità, contrasto, bianco e nero) applicato al video ricevuto senza costi per la camera. |
 | Solo audio in background | Su Android, a schermo spento o con l'app in secondo piano, l'analisi del pianto gira in un AudioWorklet e continua insieme all'audio in diretta; il visualizzatore mostra "solo audio" e il movimento riprende quando lo schermo si riaccende. |
@@ -116,7 +117,7 @@ users/{uid}/cameras/{cameraId}/events/{eventId}
   type: motion|cry, level 1..3, score, label, ts (server), tsLocal
   type: nap, durationMs, startedAt, label, ts (server), tsLocal
 users/{uid}/cameras/{cameraId}/calls/{callId}          ← segnalazione WebRTC (temporanea)
-  status: requested|offered|answered|ended, viewerId, offer, answer
+  status: requested|claimed|offered|answered|ended, kind: video|audio, viewerId, offer, answer
   cameraCandidates/*, viewerCandidates/*
 ```
 
