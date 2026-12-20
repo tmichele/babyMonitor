@@ -4,7 +4,10 @@ import { S, camerasCol, cameraDoc, eventsCol, callsCol, tsToMillis } from '../fi
 import { MOTION_LABELS, CRY_LABELS, normalizeSettings, scaledThresholds } from '../detection/levels.js';
 import { ViewerStream } from '../rtc.js';
 import { getDeviceId, prefs } from '../config.js';
-import { $, $$, toast, escapeHtml, formatTime, formatAgo, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage } from '../ui.js';
+import {
+  $, $$, toast, escapeHtml, formatTime, formatAgo, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage,
+  formatDuration, eventRowHtml,
+} from '../ui.js';
 import {
   beep, vibrate, notify, requestNotifications, notificationState, isIOS, isStandalone, unlockAudio, WakeLockKeeper,
 } from '../alerts.js';
@@ -44,6 +47,11 @@ export function renderViewer(root) {
           </span>
         </div>
         <div id="alert-banner" class="alert-banner" hidden></div>
+        <div class="nap-row" id="nap-row">
+          <span class="nap-label">😴 Riposino</span>
+          <span class="nap-time" id="nap-time">--:--</span>
+          <button id="nap-restart" class="btn small" title="Riavvia il timer del riposino sulla camera" disabled>↻ Riavvia</button>
+        </div>
         <div class="grid-2 levels">
           ${levelCardHtml('motion', 'Movimento', '🏃')}
           ${levelCardHtml('cry', 'Pianto', '🔊')}
@@ -140,6 +148,8 @@ export function renderViewer(root) {
     status: $('#d-status', root),
     battery: $('#d-battery', root),
     seen: $('#d-seen', root),
+    napTime: $('#nap-time', root),
+    napRestart: $('#nap-restart', root),
     video: $('#v-video', root),
     conn: $('#v-conn', root),
     vStart: $('#v-start', root),
@@ -189,6 +199,8 @@ export function renderViewer(root) {
     lastAlert: { motion: 0, cry: 0 },
     wasOnline: null,
     lowBatteryAlerted: false,
+    napStartedAt: null,
+    napTimer: null,
     staleTimer: null,
     bannerTimer: null,
     remoteSettings: null,
@@ -380,6 +392,9 @@ export function renderViewer(root) {
     el.status.textContent = online ? 'online' : 'offline';
     el.status.className = `badge ${online ? 'on' : 'off'}`;
     el.seen.textContent = `Ultimo segnale: ${formatAgo(tsToMillis(d.lastSeen), now)}`;
+    state.napStartedAt = online && typeof d.napStartedAt === 'number' ? d.napStartedAt : null;
+    el.napRestart.disabled = !online;
+    renderNap();
     const battery = normalizeBattery(d.battery);
     el.battery.hidden = !battery;
     if (battery) {
@@ -446,12 +461,26 @@ export function renderViewer(root) {
       el.events.innerHTML = '<li class="muted">Nessun evento.</li>';
       return;
     }
-    el.events.innerHTML = events.map((e) => (
-      `<li data-level="${e.level}"><span class="ev-time">${formatTime(tsToMillis(e.ts) || e.tsLocal)}</span>
-        <span class="ev-type">${e.type === 'motion' ? '🏃 Movimento' : '🔊 Pianto'}</span>
-        <span class="ev-label">${escapeHtml(e.label || '')} (liv. ${e.level})</span></li>`
-    )).join('');
+    el.events.innerHTML = events.map((e) => eventRowHtml(e, tsToMillis(e.ts) || e.tsLocal)).join('');
   }
+
+  // ----- timer del riposino (il valore vive sulla camera; qui si mostra e si può riavviare) -----
+  function renderNap() {
+    el.napTime.textContent = state.napStartedAt != null ? formatDuration(Date.now() - state.napStartedAt) : '--:--';
+  }
+  state.napTimer = setInterval(renderNap, 1000);
+  el.napRestart.addEventListener('click', async () => {
+    if (!state.selectedId) return;
+    const startedAt = Date.now();
+    try {
+      await S.setDoc(cameraDoc(state.selectedId), { napStartedAt: startedAt }, { merge: true });
+      state.napStartedAt = startedAt;
+      renderNap();
+      toast('Timer del riposino riavviato', 'ok');
+    } catch (err) {
+      toast(`Riavvio non riuscito: ${err.message}`, 'error');
+    }
+  });
 
   // ----- sensibilità remota -----
   function updateRemoteLabels() {
@@ -619,6 +648,7 @@ export function renderViewer(root) {
     state.unsubDoc?.();
     state.unsubEvents?.();
       if (state.staleTimer) clearInterval(state.staleTimer);
+      if (state.napTimer) clearInterval(state.napTimer);
       if (state.bannerTimer) clearTimeout(state.bannerTimer);
       state.wakeLock.destroy();
     },

@@ -9,7 +9,10 @@ import {
 } from '../detection/levels.js';
 import { CameraStreamer } from '../rtc.js';
 import { getDeviceId, getDeviceName, setDeviceName, prefs } from '../config.js';
-import { $, toast, throttle, escapeHtml, formatTime, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage } from '../ui.js';
+import {
+  $, toast, throttle, escapeHtml, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage,
+  formatDuration, formatDurationWords, eventRowHtml,
+} from '../ui.js';
 import { WakeLockKeeper } from '../alerts.js';
 import { watchBattery, batteryLabel, isLowBattery } from '../battery.js';
 
@@ -43,11 +46,16 @@ export function renderCamera(root) {
         <button id="cam-stop" class="btn danger big" hidden>■ Ferma</button>
         <button id="cam-dark" class="btn" hidden>🌙 Schermo scuro</button>
       </div>
+      <div class="nap-row" id="nap-row" hidden>
+        <span class="nap-label">😴 Riposino</span>
+        <span class="nap-time" id="nap-time">00:00</span>
+        <button id="nap-restart" class="btn small" title="Riavvia il timer del riposino">↻ Riavvia</button>
+      </div>
       <div class="grid-2 levels">
         ${levelCardHtml('motion', 'Movimento', '🏃')}
         ${levelCardHtml('cry', 'Pianto', '🔊')}
       </div>
-      <p class="muted small">Eventi e impostazioni si aprono dalle icone 🕒 e ⚙️ in alto; il monitoraggio continua.</p>
+      <p class="muted small">Il timer del riposino parte con il monitoraggio; "Riavvia" lo azzera (anche dal visualizzatore) e registra la durata negli eventi.</p>
     </div>
   </section>
 
@@ -89,6 +97,7 @@ export function renderCamera(root) {
   <div id="dark-screen" class="dark-screen" hidden>
     <div class="dark-content">
       <div class="dark-levels"><span id="dark-motion">Fermo</span> · <span id="dark-cry">Silenzio</span></div>
+      <div class="dark-nap" id="dark-nap"></div>
       <p>Tocca per riaccendere lo schermo</p>
     </div>
   </div>`;
@@ -96,6 +105,10 @@ export function renderCamera(root) {
   const el = {
     name: $('#cam-name', root),
     nameLabel: $('#cam-name-label', root),
+    napRow: $('#nap-row', root),
+    napTime: $('#nap-time', root),
+    napRestart: $('#nap-restart', root),
+    darkNap: $('#dark-nap', root),
     source: $('#cam-source', root),
     video: $('#cam-video', root),
     overlay: $('#cam-overlay', root),
@@ -129,6 +142,8 @@ export function renderCamera(root) {
     lastHeartbeat: 0,
     battery: null,
     unwatchBattery: null,
+    napStartedAt: null,
+    napTimer: null,
     stream: null,
     motionDet: null,
     cryDet: null,
@@ -441,6 +456,7 @@ export function renderCamera(root) {
       sessionId: state.sessionId,
       mode: 'full',
       battery: state.battery,
+      napStartedAt: state.napStartedAt,
       status: 'online',
       monitoring: true,
       settings,
@@ -481,11 +497,45 @@ export function renderCamera(root) {
   function addLocalEvent(ev) {
     state.localEvents.unshift(ev);
     state.localEvents = state.localEvents.slice(0, 20);
-    el.events.innerHTML = state.localEvents.map((e) => (
-      `<li data-level="${e.level}"><span class="ev-time">${formatTime(e.at)}</span>
-        <span class="ev-type">${e.type === 'motion' ? '🏃 Movimento' : '🔊 Pianto'}</span>
-        <span class="ev-label">${escapeHtml(e.label)} (liv. ${e.level})</span></li>`
-    )).join('');
+    el.events.innerHTML = state.localEvents.map((e) => eventRowHtml(e, e.at)).join('');
+  }
+
+  // ----- timer del riposino -----
+  function renderNap() {
+    const on = state.running && state.napStartedAt != null;
+    el.napRow.hidden = !state.running;
+    const text = on ? formatDuration(Date.now() - state.napStartedAt) : '--:--';
+    el.napTime.textContent = text;
+    el.darkNap.textContent = on ? `😴 ${text}` : '';
+  }
+
+  async function logNapEnd(startedAt, endedAt, reason) {
+    const duration = endedAt - startedAt;
+    if (!(duration >= 60000)) return; // sotto il minuto non è un riposino
+    const label = `durata ${formatDurationWords(duration)}${reason === 'stop' ? ' (monitoraggio fermato)' : ''}`;
+    addLocalEvent({ type: 'nap', level: 0, label, at: endedAt });
+    try {
+      await S.addDoc(eventsCol(cameraId), {
+        type: 'nap', level: 0, label, durationMs: duration, startedAt, ts: S.serverTimestamp(), tsLocal: endedAt,
+      });
+    } catch (err) {
+      console.error('Evento riposino non registrato', err);
+    }
+  }
+
+  /** Avvia/riavvia il timer. `startedAt` arriva dal visualizzatore quando il riavvio è remoto. */
+  function startNap(startedAt = Date.now(), { publish = true, reason = 'restart' } = {}) {
+    const previous = state.napStartedAt;
+    if (previous != null && startedAt > previous) logNapEnd(previous, startedAt, reason);
+    state.napStartedAt = startedAt;
+    renderNap();
+    if (publish && state.running) S.setDoc(docRef(), { napStartedAt: startedAt }, { merge: true }).catch(() => {});
+  }
+
+  function endNap(reason) {
+    if (state.napStartedAt != null) logNapEnd(state.napStartedAt, Date.now(), reason);
+    state.napStartedAt = null;
+    renderNap();
   }
 
   function listenRemoteSettings() {
@@ -498,6 +548,10 @@ export function renderCamera(root) {
         stop({ takenOver: true });
         toast('Monitoraggio avviato in un\'altra scheda: questa è stata fermata.', 'error', 8000);
         return;
+      }
+      if (typeof data.napStartedAt === 'number' && data.napStartedAt !== state.napStartedAt) {
+        startNap(data.napStartedAt, { publish: false });
+        toast('Timer del riposino riavviato dal visualizzatore', 'info');
       }
       const remote = data.settings;
       if (remote && !settingsEqual(remote, settings)) {
@@ -525,6 +579,9 @@ export function renderCamera(root) {
       state.motionTracker.reset();
       state.cryTracker.reset();
       state.lastEvent = { motion: null, cry: null };
+      state.napStartedAt = Date.now();
+      renderNap();
+      state.napTimer = setInterval(renderNap, 1000);
 
       state.motionDet = new MotionDetector(el.video, { overlay: el.overlay, onUpdate: onMotion });
       state.motionDet.start();
@@ -586,10 +643,15 @@ export function renderCamera(root) {
     state.stream = null;
     el.video.srcObject = null;
     state.wakeLock.release();
+    if (state.napTimer) clearInterval(state.napTimer);
+    state.napTimer = null;
+    if (wasRunning && !takenOver) endNap('stop');
+    else state.napStartedAt = null;
+    renderNap();
     if (wasRunning && !takenOver) {
       try {
         await S.setDoc(docRef(), {
-          status: 'offline', monitoring: false, lastSeen: S.serverTimestamp(),
+          status: 'offline', monitoring: false, lastSeen: S.serverTimestamp(), napStartedAt: null,
           motion: { score: 0, level: 0 }, cry: { score: 0, level: 0 },
         }, { merge: true });
       } catch {
@@ -636,6 +698,8 @@ export function renderCamera(root) {
   window.addEventListener('pagehide', onPageHide);
   document.addEventListener('visibilitychange', updateMode);
 
+  el.napRestart.addEventListener('click', () => startNap());
+  renderNap();
   el.night.checked = prefs.getCameraNightMode();
   el.night.addEventListener('change', () => {
     prefs.setCameraNightMode(el.night.checked);
