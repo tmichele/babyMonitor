@@ -47,6 +47,7 @@ export function renderViewer(root) {
             <span id="d-status" class="badge off">offline</span>
           </span>
         </div>
+        <div id="offline-banner" class="alert-banner offline" hidden></div>
         <div id="alert-banner" class="alert-banner" hidden></div>
         <div class="nap-row" id="nap-row">
           <span class="nap-label">😴 Riposino</span>
@@ -154,6 +155,7 @@ export function renderViewer(root) {
     list: $('#cam-list', root),
     detail: $('#cam-detail', root),
     banner: $('#alert-banner', root),
+    offlineBanner: $('#offline-banner', root),
     name: $('#d-name', root),
     status: $('#d-status', root),
     battery: $('#d-battery', root),
@@ -357,8 +359,10 @@ export function renderViewer(root) {
         <span class="cam-name">${escapeHtml(d.name || 'Camera')}</span>
         <span class="cam-meta muted">${batteryLabel(normalizeBattery(d.battery))} · ${online ? 'online' : `offline · ${formatAgo(tsToMillis(d.lastSeen), now)}`}</span>
         <span class="chips">
-          <span class="chip" data-level="${online && d.mode !== 'audio-only' ? d.motion?.level || 0 : 0}">🏃 ${online && d.mode === 'audio-only' ? 'solo audio' : MOTION_LABELS[online ? d.motion?.level || 0 : 0]}</span>
-          <span class="chip" data-level="${online ? d.cry?.level || 0 : 0}">🔊 ${CRY_LABELS[online ? d.cry?.level || 0 : 0]}</span>
+          ${online
+    ? `<span class="chip" data-level="${d.mode !== 'audio-only' ? d.motion?.level || 0 : 0}">🏃 ${d.mode === 'audio-only' ? 'solo audio' : MOTION_LABELS[d.motion?.level || 0]}</span>
+          <span class="chip" data-level="${d.cry?.level || 0}">🔊 ${CRY_LABELS[d.cry?.level || 0]}</span>`
+    : '<span class="chip chip-off">📵 nessun dato</span>'}
         </span>
       </button>`;
     }).join('');
@@ -447,10 +451,24 @@ export function renderViewer(root) {
     const settings = normalizeSettings(d.settings);
     const mThr = scaledThresholds(settings.motionThresholds, settings.motionSensitivity);
 
+    // Offline: nessun dato non deve sembrare "tutto tranquillo".
+    el.motion.card.classList.toggle('unavailable', !online || audioOnly);
+    el.cry.card.classList.toggle('unavailable', !online);
+    const seenMs = tsToMillis(d.lastSeen);
+    if (!online) {
+      el.offlineBanner.hidden = false;
+      el.offlineBanner.textContent = `📵 Camera offline${seenMs ? ` · ultimo segnale ${formatAgo(seenMs, now)} (${formatTime(seenMs)})` : ''} · nessun dato su movimento e pianto`;
+    } else {
+      el.offlineBanner.hidden = true;
+    }
+
     setLevel(el.motion.bar, el.motion.label, motion.level, MOTION_LABELS);
     el.motion.card.dataset.level = motion.level;
     setMeter(el.motion.meter, Math.min(100, ((motion.score || 0) / mThr[2]) * 75));
-    if (audioOnly) {
+    if (!online) {
+      el.motion.label.textContent = '—';
+      el.motion.score.textContent = 'camera offline: nessun dato';
+    } else if (audioOnly) {
       el.motion.label.textContent = 'Non disponibile';
       el.motion.score.textContent = 'schermo della camera spento: solo audio';
     } else {
@@ -460,7 +478,12 @@ export function renderViewer(root) {
     setLevel(el.cry.bar, el.cry.label, cry.level, CRY_LABELS);
     el.cry.card.dataset.level = cry.level;
     setMeter(el.cry.meter, cry.score || 0);
-    el.cry.score.textContent = `punteggio ${Math.round(cry.score || 0)}`;
+    if (!online) {
+      el.cry.label.textContent = '—';
+      el.cry.score.textContent = 'camera offline: nessun dato';
+    } else {
+      el.cry.score.textContent = `punteggio ${Math.round(cry.score || 0)}`;
+    }
 
     if (online) {
       if (!audioOnly && motion.level >= viewerPrefs.alertMotionLevel) fireAlert('motion', motion.level, `${d.name || 'Camera'} · ${formatTime(now)}`);
@@ -485,6 +508,8 @@ export function renderViewer(root) {
     }
     el.vStart.disabled = !online;
     el.vListen.disabled = !online;
+    if (!online && !state.stream && !state.listen) showMsg('Camera offline: video e ascolto non disponibili finché non torna online.');
+    else if (online && el.vMsg.textContent.startsWith('Camera offline')) showMsg('');
     if (online && viewerPrefs.autoListen && !state.listen && !state.stream && state.autoListenTried !== state.selectedId) {
       state.autoListenTried = state.selectedId;
       startListen();

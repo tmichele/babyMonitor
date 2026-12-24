@@ -210,6 +210,11 @@ body.fs-open { overflow: hidden; }
 .level-head h3 { margin: 0; }
 .level-icon { font-size: 1.3rem; }
 .level-label { font-size: 1.5rem; font-weight: 800; margin: 4px 0 8px; color: var(--lv0); }
+.level-card.unavailable { opacity: 0.6; border-left-color: var(--lv0); animation: none; }
+.level-card.unavailable .level-label { color: var(--muted); }
+.level-card.unavailable .seg { opacity: 0.2; }
+.alert-banner.offline { background: var(--bg-2); color: var(--text); border: 2px dashed var(--danger); }
+.chip.chip-off { color: var(--danger); border-color: var(--danger); }
 .level-label[data-level="1"] { color: var(--lv1); }
 .level-label[data-level="2"] { color: var(--lv2); }
 .level-label[data-level="3"] { color: var(--lv3); }
