@@ -217,6 +217,18 @@ export function subpageHtml(id, title, backHref, bodyHtml) {
   </div>`;
 }
 
+/** Istruzioni per iscriversi a un topic ntfy, condivise tra camera e visualizzatore. */
+export function ntfySubscribeHtml(link, topic, server) {
+  return `<ol class="steps small">
+    <li>Installa l'app <b>ntfy</b> sul telefono che deve ricevere le notifiche
+      (<a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Android</a> ·
+      <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">iPhone</a>).</li>
+    <li>Nell'app tocca <b>+ Iscriviti a un topic</b> e inserisci <code class="topic-code">${escapeHtml(topic)}</code>${server !== 'https://ntfy.sh' ? ` sul server <code>${escapeHtml(server)}</code>` : ''},
+      oppure apri <a href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(link)}</a> dal telefono.</li>
+    <li>Nelle impostazioni del topic in ntfy puoi attivare un suono dedicato e la priorità che ignora "Non disturbare".</li>
+  </ol>`;
+}
+
 /** Scheda Aspetto comune alle pagine Impostazioni: tema. */
 export function appearanceCardHtml(theme) {
   const opt = (v, label) => `<option value="${v}" ${theme === v ? 'selected' : ''}>${label}</option>`;

@@ -125,6 +125,13 @@ const context = await browser.newContext({
 await context.route('**/firebasejs/**', (route) => route.fulfill({ path: FAKE, contentType: 'text/javascript' }));
 // Ignora la configurazione reale committata: il test verifica anche la schermata di configurazione.
 await context.route('**/firebase-config.js', (route) => route.fulfill({ body: '', contentType: 'text/javascript' }));
+// ntfy finto: registra le pubblicazioni invece di raggiungere ntfy.sh.
+const ntfyRequests = [];
+await context.route('https://ntfy.sh/**', async (route) => {
+  const req = route.request();
+  ntfyRequests.push({ url: req.url(), method: req.method(), body: req.postData(), contentType: req.headers()['content-type'] || '' });
+  await route.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"x","event":"message"}' });
+});
 const consoleErrors = [];
 const attach = (page, name) => {
   page.on('console', (m) => {
@@ -163,6 +170,12 @@ try {
   await cam.fill('#cam-name', 'Cameretta');
   await cam.dispatchEvent('#cam-name', 'change');
   await cam.check('#cam-night');
+  await cam.check('#push-enabled');
+  const topic = await cam.$eval('#push-topic', (e) => e.value);
+  check(/^bm-[a-z2-9]{20}$/.test(topic), `attivando le notifiche push viene generato un topic (${topic})`);
+  await cam.click('#push-test');
+  await waitFor(() => ntfyRequests.length > 0, { label: 'notifica di prova ntfy' });
+  check(ntfyRequests[0].method === 'POST' && ntfyRequests[0].url.startsWith(`https://ntfy.sh/${topic}?`) && /text\/plain/.test(ntfyRequests[0].contentType), 'la prova pubblica un POST testuale sul topic');
   await goSub(cam, 'camera', '');
   await cam.click('#cam-start');
   await waitFor(() => cam.$eval('#cam-status', (e) => e.textContent === 'In ascolto'), { label: 'stato In ascolto' });
@@ -184,6 +197,9 @@ try {
   check(/%/.test(await cam.$eval('#topbar-battery', (e) => e.textContent)), 'batteria locale nella barra in alto');
   await waitFor(() => cam.$eval('#motion-score', (e) => /pixel/.test(e.textContent)), { label: 'punteggio movimento' });
   check(/luce \d+ %/.test(await cam.$eval('#motion-score', (e) => e.textContent)), 'il movimento riporta anche la luminosità della scena');
+  const cryPush = await waitFor(() => ntfyRequests.find((r) => /title=Pianto/.test(r.url)) || null, { label: 'push di pianto' });
+  const cryUrl = new URL(cryPush.url);
+  check(cryUrl.searchParams.get('priority') === '5' && cryUrl.searchParams.get('tags') === 'sob' && /#\/viewer$/.test(cryUrl.searchParams.get('click') || ''), 'l\'avviso di pianto invia una push urgente con link al visualizzatore');
   await goSub(cam, 'camera', 'settings');
   const nightStatus = await cam.$eval('#cam-night-status', (e) => e.textContent);
   check(/Modalità notte attiva/.test(nightStatus), `modalità notte applicata (${nightStatus})`);
@@ -246,6 +262,10 @@ try {
     new Promise((resolve) => setTimeout(() => resolve(false), 4000)),
   ]));
   check(swActive, 'service worker attivo per le notifiche di sistema');
+  check((await view.$eval('#push-info', (e) => e.textContent)).includes(topic), 'il visualizzatore mostra il topic ntfy a cui iscriversi');
+  await view.click('#push-test-v');
+  await waitFor(() => ntfyRequests.some((r) => /prova/.test(r.body || '') && /white_check_mark/.test(r.url)), { label: 'prova dal visualizzatore' });
+  check(true, 'anche il visualizzatore può inviare una notifica di prova al topic');
   await goSub(view, 'viewer', 'events');
   await waitFor(() => view.$$eval('#v-events li[data-level]', (els) => els.length > 0), { label: 'eventi nella pagina eventi' });
   check(true, 'la pagina eventi del visualizzatore elenca gli eventi');

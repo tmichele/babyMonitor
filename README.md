@@ -26,6 +26,7 @@ Cloud Firestore): i dati sono visibili solo a chi accede con lo stesso account.
 | Solo audio in background | Su Android, a schermo spento o con l'app in secondo piano, l'analisi del pianto gira in un AudioWorklet e continua insieme all'audio in diretta; il visualizzatore mostra "solo audio" e il movimento riprende quando lo schermo si riaccende. |
 | Timer del riposino | Parte con il monitoraggio ed è visibile su camera e visualizzatore; "Riavvia" (anche da remoto) lo azzera e registra la durata del riposino precedente negli eventi; anche lo stop del monitoraggio la registra. |
 | Batteria | Livello del dispositivo locale sempre nella barra in alto; la camera pubblica il proprio e il visualizzatore lo mostra in elenco e dettaglio, con avviso sotto il 15 % se non in carica (Battery Status API: Chrome/Android; su iPhone e Firefox "n/d"). |
+| Notifiche push (ntfy) | La camera pubblica gli avvisi (pianto, movimento, batteria scarica, monitoraggio fermato) su un topic [ntfy](https://ntfy.sh) con un semplice POST, senza server nostro; l'app ntfy sul telefono li mostra come notifiche di sistema anche a browser chiuso e schermo spento, su Android e iPhone. Topic casuale generato dall'app, priorità crescente con il livello, tocco sulla notifica che apre il visualizzatore. |
 | Avvio automatico del video | Il visualizzatore può aprire da solo il video in diretta quando scatta un avviso di pianto o movimento. |
 | Comodità | Schermo tenuto acceso (Wake Lock, disattivabile), modalità "schermo scuro" per la notte, zoom e schermo intero sul video, scelta della videocamera, PWA installabile. |
 
@@ -166,10 +167,11 @@ visualizzatore, sensibilità remota, video WebRTC tra due schede, eventi e stop.
   audio in diretta attivi, movimento non disponibile). Alcuni produttori (Xiaomi, Huawei, ...)
   chiudono comunque le app in background: escludi Chrome dal risparmio energetico. Su iPhone il
   monitoraggio si ferma a schermo spento: lascia lo schermo acceso (modalità "schermo scuro").
-- **Notifiche di sistema**: richiedono il permesso del browser (pulsante "Abilita notifiche"); "Prova
-  avviso" dice se la notifica è stata mostrata. Arrivano anche con l'app in secondo piano finché la
-  scheda resta aperta; su iPhone solo con l'app aggiunta alla schermata Home. Senza un server di push
-  non possono arrivare a browser chiuso.
+- **Notifiche di sistema del browser**: richiedono il permesso (pulsante "Abilita notifiche") e
+  arrivano finché la scheda del visualizzatore resta aperta; su iPhone solo con l'app aggiunta alla
+  schermata Home. Per riceverle a browser chiuso e schermo spento usa le **notifiche push ntfy**
+  (Impostazioni della camera): il topic è la chiave, tienilo riservato; i messaggi transitano dal
+  server ntfy scelto (ntfy.sh o uno tuo).
 - **Rilevazione euristica**: non è un classificatore addestrato; regola la sensibilità in base
   alla stanza (luce, rumore di fondo). Il rilevatore reagisce anche a voci e rumori forti, che
   vengono comunque segnalati come `Rumore`/`Lamento`.
