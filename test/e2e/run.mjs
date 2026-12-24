@@ -345,6 +345,9 @@ try {
   await waitFor(() => view.$eval('#d-status', (e) => e.textContent === 'offline'), { label: 'camera offline sul visualizzatore' });
   check(true, 'lo stop della camera risulta offline sul visualizzatore');
   check(await view.$eval('#v-start', (b) => b.disabled), 'con camera offline il pulsante video è disabilitato');
+  check(!(await view.$eval('#offline-banner', (e) => e.hidden)) && /offline/.test(await view.$eval('#offline-banner', (e) => e.textContent)), 'banner offline persistente visibile');
+  check((await view.$eval('#motion-label', (e) => e.textContent)) === '—' && (await view.$eval('#cry-label', (e) => e.textContent)) === '—', 'offline: i livelli non mostrano "Fermo/Silenzio" ma "—"');
+  check(await view.$eval('#cry-card', (e) => e.classList.contains('unavailable')), 'offline: riquadri in stato non disponibile');
 
   console.log('7. Logout');
   await cam.once('dialog', (d) => d.accept());
