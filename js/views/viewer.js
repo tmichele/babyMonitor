@@ -1,12 +1,12 @@
 // Ruolo visualizzatore: elenco camere, livelli in tempo reale, eventi, video in diretta,
 // avvisi locali e regolazione remota della sensibilità.
-import { S, camerasCol, cameraDoc, eventsCol, callsCol, tsToMillis } from '../firebase.js';
+import { S, auth, camerasCol, cameraDoc, eventsCol, callsCol, tsToMillis } from '../firebase.js';
 import { MOTION_LABELS, CRY_LABELS, normalizeSettings, scaledThresholds } from '../detection/levels.js';
 import { ViewerStream } from '../rtc.js';
 import { getDeviceId, prefs } from '../config.js';
 import {
   $, $$, toast, escapeHtml, formatTime, formatAgo, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage,
-  formatDuration, eventRowHtml,
+  formatDuration, eventRowHtml, accountCardHtml,
 } from '../ui.js';
 import {
   beep, vibrate, notify, requestNotifications, notificationState, isIOS, isStandalone, unlockAudio, WakeLockKeeper,
@@ -149,7 +149,8 @@ export function renderViewer(root) {
       </label>
       <div class="actions"><button id="r-save" class="btn primary">Invia alla camera</button></div>
       <p class="muted small" id="r-thresholds"></p>
-    </div>`)}`;
+    </div>
+    ${accountCardHtml(auth?.currentUser?.email)}`)}`;
 
   const el = {
     list: $('#cam-list', root),
@@ -683,7 +684,12 @@ export function renderViewer(root) {
   }
 
   async function startListen() {
-    if (!state.selectedId || state.listen || state.stream) return;
+    if (!state.selectedId || state.listen) return;
+    if (state.stream) {
+      // "Ascolta" con il video in corso = passare al solo audio.
+      state.resumeListen = false;
+      stopStream();
+    }
     unlockAudio();
     el.audio.muted = false;
     el.listenUnmute.hidden = true;

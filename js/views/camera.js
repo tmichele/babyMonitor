@@ -1,6 +1,6 @@
 // Ruolo camera: cattura audio/video, rileva movimento e pianto, pubblica stato ed eventi,
 // trasmette il video ai visualizzatori che lo richiedono.
-import { S, cameraDoc, eventsCol, callsCol } from '../firebase.js';
+import { S, auth, cameraDoc, eventsCol, callsCol } from '../firebase.js';
 import { MotionDetector } from '../detection/motion.js';
 import { CryDetector } from '../detection/cry.js';
 import {
@@ -11,7 +11,7 @@ import { CameraStreamer } from '../rtc.js';
 import { getDeviceId, getDeviceName, setDeviceName, prefs } from '../config.js';
 import {
   $, toast, throttle, escapeHtml, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage,
-  formatDuration, formatDurationWords, eventRowHtml,
+  formatDuration, formatDurationWords, eventRowHtml, accountCardHtml,
 } from '../ui.js';
 import { WakeLockKeeper } from '../alerts.js';
 import { watchBattery, batteryLabel, isLowBattery } from '../battery.js';
@@ -92,7 +92,8 @@ export function renderCamera(root) {
       </label>
       <p class="muted small">Modificabili anche dal visualizzatore.</p>
       <p class="muted small" id="cam-thresholds"></p>
-    </div>`)}
+    </div>
+    ${accountCardHtml(auth?.currentUser?.email)}`)}
 
   <div id="dark-screen" class="dark-screen" hidden>
     <div class="dark-content">

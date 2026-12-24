@@ -311,8 +311,23 @@ try {
   await goSub(view, 'viewer', 'settings');
   await view.uncheck('#p-autovideo');
   await goSub(view, 'viewer', '');
+  if (!(await view.$eval('#v-stop', (b) => b.hidden))) await view.click('#v-stop'); // un avviso può aver riavviato il video
   await view.click('#v-listen');
-  await waitFor(() => view.$eval('#listen-status', (e) => e.textContent === '🎧 In ascolto'), { timeout: 30000, label: 'ascolto connesso' });
+  try {
+    await waitFor(() => view.$eval('#listen-status', (e) => e.textContent === '🎧 In ascolto'), { timeout: 30000, label: 'ascolto connesso' });
+  } catch (err) {
+    console.log('    DIAG', JSON.stringify(await view.evaluate(() => ({
+      status: document.getElementById('listen-status').textContent,
+      rowHidden: document.getElementById('listen-row').hidden,
+      unmuteHidden: document.getElementById('listen-unmute').hidden,
+      audioMuted: document.getElementById('v-audio').muted,
+      audioPaused: document.getElementById('v-audio').paused,
+      tracks: document.getElementById('v-audio').srcObject?.getTracks().map((t) => `${t.kind}:${t.readyState}`),
+      msg: document.getElementById('v-msg').textContent,
+      calls: window.__fakeFirestore.list('users/').filter(([p]) => /\/calls\/[^/]+$/.test(p)).map(([, d]) => `${d.kind}:${d.status}`),
+    }))), 'cam:', await cam.$eval('#cam-viewers', (e) => `${e.hidden} ${e.textContent}`));
+    throw err;
+  }
   const listenTracks = await view.$eval('#v-audio', (a) => ({ audio: a.srcObject?.getAudioTracks().length || 0, video: a.srcObject?.getVideoTracks().length || 0 }));
   check(listenTracks.audio === 1 && listenTracks.video === 0, `l'ascolto riceve solo audio (${JSON.stringify(listenTracks)})`);
   await waitFor(() => cam.$eval('#cam-viewers', (e) => /1 in ascolto/.test(e.textContent)), { label: 'contatore in ascolto sulla camera' });
@@ -361,11 +376,21 @@ try {
   check((await view.$eval('#motion-label', (e) => e.textContent)) === '—' && (await view.$eval('#cry-label', (e) => e.textContent)) === '—', 'offline: i livelli non mostrano "Fermo/Silenzio" ma "—"');
   check(await view.$eval('#cry-card', (e) => e.classList.contains('unavailable')), 'offline: riquadri in stato non disponibile');
 
-  console.log('7. Logout');
-  await cam.once('dialog', (d) => d.accept());
-  await cam.click('#btn-logout');
+  console.log('7. Ultimo ruolo ricordato e logout dalle impostazioni');
+  await cam.evaluate(() => { location.hash = '#/'; });
+  await waitFor(() => cam.evaluate(() => location.hash === '#/camera'), { label: 'apertura diretta nell\'ultimo ruolo' });
+  check(true, 'il percorso vuoto apre direttamente l\'ultimo ruolo (camera)');
+  check(await cam.$eval('.topbar', (t) => !t.querySelector('#btn-logout') && !t.querySelector('.badge.role')), 'barra senza Esci e senza badge ruolo');
+  await goSub(cam, 'camera', 'settings');
+  await cam.click('#account-card a[href="#/home"]');
+  await cam.waitForSelector('.role-card');
+  check(true, '"Cambia ruolo" dalle impostazioni porta alla scelta del ruolo');
+  await cam.click('a[href="#/camera"]');
+  await cam.waitForSelector('#cam-start');
+  await goSub(cam, 'camera', 'settings');
+  await cam.click('#account-card #btn-logout');
   await cam.waitForSelector('#auth-form');
-  check(true, 'logout riporta al login');
+  check(true, 'logout dalle impostazioni riporta al login');
 
   console.log('8. SDK non raggiungibile: la configurazione salvata resta');
   const offline = await browser.newContext();

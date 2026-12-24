@@ -101,7 +101,7 @@ code { background: var(--card-2); padding: 1px 5px; border-radius: 5px; font-siz
 
 /* Icone di navigazione nella barra e sottopagine */
 .icon-btn {
-  display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px;
   border: 1px solid var(--border); background: var(--card-2); text-decoration: none; font-size: 1.1rem; line-height: 1;
 }
 .icon-btn.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25); }
@@ -113,7 +113,7 @@ code { background: var(--card-2); padding: 1px 5px; border-radius: 5px; font-siz
 .subpage-head { display: flex; align-items: center; gap: 12px; }
 .subpage-head h2 { margin: 0; font-size: 1.2rem; }
 body.subpage-open { overflow: hidden; }
-@media (max-width: 560px) { .topbar-right .user { display: none; } }
+@media (max-width: 560px) { .brand > span:not(.logo) { display: none; } }
 .row { display: flex; flex-wrap: wrap; gap: 12px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 
@@ -269,8 +269,9 @@ body.fs-open { overflow: hidden; }
 .dark-levels { font-size: 1.1rem; margin-bottom: 8px; }
 
 /* Toast */
-.toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 8px; width: min(92vw, 420px); pointer-events: none; }
-.toast { background: var(--card-2); color: var(--text); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 10px; padding: 10px 14px; box-shadow: var(--shadow); opacity: 0; transform: translateY(10px); transition: opacity 0.25s ease, transform 0.25s ease; }
+/* In alto, sotto la barra: in basso coprirebbero i pulsanti principali */
+.toasts { position: fixed; left: 50%; top: calc(var(--topbar-h, 56px) + 10px); transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 8px; width: min(92vw, 420px); pointer-events: none; }
+.toast { pointer-events: auto; text-align: left; font: inherit; cursor: pointer; background: var(--card-2); color: var(--text); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 10px; padding: 10px 14px; box-shadow: var(--shadow); opacity: 0; transform: translateY(-10px); transition: opacity 0.25s ease, transform 0.25s ease; }
 .toast.show { opacity: 1; transform: none; }
 .toast.ok { border-left-color: var(--ok); }
 .toast.error { border-left-color: var(--danger); }
