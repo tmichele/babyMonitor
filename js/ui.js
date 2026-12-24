@@ -91,12 +91,46 @@ export function formatDurationWords(ms) {
 export const EVENT_TYPE_LABELS = { motion: '🏃 Movimento', cry: '🔊 Pianto', nap: '😴 Riposino' };
 
 /** Riga di un evento (camera e visualizzatore condividono il formato). */
-export function eventRowHtml(e, at) {
+export function eventRowHtml(e, at, now = Date.now()) {
   const type = EVENT_TYPE_LABELS[e.type] || e.type;
   const detail = e.type === 'nap' ? escapeHtml(e.label || '') : `${escapeHtml(e.label || '')} (liv. ${e.level})`;
-  return `<li data-level="${e.level || 0}"><span class="ev-time">${formatTime(at)}</span>
+  const ago = now - at;
+  const rel = ago >= 0 && ago < 3600000 ? ` <span class="ev-ago">· ${formatAgo(at, now)}</span>` : '';
+  return `<li data-level="${e.level || 0}"><span class="ev-time">${formatTime(at)}${rel}</span>
     <span class="ev-type">${type}</span>
     <span class="ev-label">${detail}</span></li>`;
+}
+
+/** Etichetta del giorno: "Oggi", "Ieri" o la data. */
+export function dayLabel(ms, now = Date.now()) {
+  const d = new Date(ms);
+  const n = new Date(now);
+  const startOf = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diffDays = Math.round((startOf(n) - startOf(d)) / 86400000);
+  if (diffDays === 0) return 'Oggi';
+  if (diffDays === 1) return 'Ieri';
+  return d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+/** Raggruppa eventi (già ordinati dal più recente) per giorno: [{ label, events }]. */
+export function groupEventsByDay(events, getTime, now = Date.now()) {
+  const groups = [];
+  for (const e of events) {
+    const at = getTime(e);
+    const label = dayLabel(at, now);
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.events.push(e);
+    else groups.push({ label, events: [e] });
+  }
+  return groups;
+}
+
+/** Elenco eventi con separatori per giorno. */
+export function eventListHtml(events, getTime, now = Date.now()) {
+  if (!events.length) return '<li class="muted">Nessun evento.</li>';
+  return groupEventsByDay(events, getTime, now).map((g) => (
+    `<li class="ev-day">${escapeHtml(g.label)}</li>` + g.events.map((e) => eventRowHtml(e, getTime(e), now)).join('')
+  )).join('');
 }
 
 export function formatAgo(ms, now = Date.now()) {

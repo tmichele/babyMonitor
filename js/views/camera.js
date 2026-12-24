@@ -11,7 +11,7 @@ import { CameraStreamer } from '../rtc.js';
 import { getDeviceId, getDeviceName, setDeviceName, prefs } from '../config.js';
 import {
   $, toast, throttle, escapeHtml, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage,
-  formatDuration, formatDurationWords, eventRowHtml, accountCardHtml, appearanceCardHtml, bindLevelDetails,
+  formatDuration, formatDurationWords, eventListHtml, accountCardHtml, appearanceCardHtml, bindLevelDetails,
 } from '../ui.js';
 import { WakeLockKeeper } from '../alerts.js';
 import { watchBattery, batteryLabel, isLowBattery } from '../battery.js';
@@ -80,9 +80,11 @@ export function renderCamera(root) {
     <div class="card">
       <h3 class="section-title">🎚️ Sensibilità</h3>
       <label class="range">Movimento <span id="set-motion-v"></span>
-        <input type="range" id="set-motion" min="1" max="10" step="1"></label>
+        <input type="range" id="set-motion" min="1" max="10" step="1">
+        <span class="range-ends"><span>meno sensibile</span><span>più sensibile</span></span></label>
       <label class="range">Pianto <span id="set-cry-v"></span>
-        <input type="range" id="set-cry" min="1" max="10" step="1"></label>
+        <input type="range" id="set-cry" min="1" max="10" step="1">
+        <span class="range-ends"><span>meno sensibile</span><span>più sensibile</span></span></label>
       <label>Registra eventi da livello
         <select id="set-minlevel">
           <option value="1">1 · Leggero / Rumore</option>
@@ -499,7 +501,7 @@ export function renderCamera(root) {
   function addLocalEvent(ev) {
     state.localEvents.unshift(ev);
     state.localEvents = state.localEvents.slice(0, 20);
-    el.events.innerHTML = state.localEvents.map((e) => eventRowHtml(e, e.at)).join('');
+    el.events.innerHTML = eventListHtml(state.localEvents, (e) => e.at);
   }
 
   // ----- timer del riposino -----
@@ -569,6 +571,7 @@ export function renderCamera(root) {
   async function start() {
     if (state.running) return;
     el.start.disabled = true;
+    el.start.textContent = '⏳ Avvio…';
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('getUserMedia non disponibile: serve HTTPS o localhost.');
       state.stream = await openStream();
@@ -625,6 +628,7 @@ export function renderCamera(root) {
       await stop();
     } finally {
       el.start.disabled = false;
+      el.start.textContent = '▶ Avvia monitoraggio';
     }
   }
 

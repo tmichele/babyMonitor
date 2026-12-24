@@ -249,6 +249,8 @@ try {
   await goSub(view, 'viewer', 'events');
   await waitFor(() => view.$$eval('#v-events li[data-level]', (els) => els.length > 0), { label: 'eventi nella pagina eventi' });
   check(true, 'la pagina eventi del visualizzatore elenca gli eventi');
+  check((await view.$$eval('#v-events .ev-day', (els) => els.map((e) => e.textContent))).join() === 'Oggi', 'eventi raggruppati sotto "Oggi"');
+  check(await view.$eval('#v-events li[data-level] .ev-ago', (e) => /(fa|adesso)$/.test(e.textContent)), 'ora relativa per gli eventi recenti');
   await shot(view, '05a-viewer-events');
   await goSub(view, 'viewer', 'settings');
   await shot(view, '05b-viewer-settings');

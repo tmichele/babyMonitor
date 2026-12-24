@@ -6,7 +6,7 @@ import { ViewerStream } from '../rtc.js';
 import { getDeviceId, prefs } from '../config.js';
 import {
   $, $$, toast, escapeHtml, formatTime, formatAgo, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage,
-  formatDuration, eventRowHtml, accountCardHtml, appearanceCardHtml, bindLevelDetails,
+  formatDuration, eventListHtml, accountCardHtml, appearanceCardHtml, bindLevelDetails,
 } from '../ui.js';
 import {
   beep, vibrate, notify, requestNotifications, notificationState, isIOS, isStandalone, unlockAudio, WakeLockKeeper,
@@ -126,7 +126,7 @@ export function renderViewer(root) {
       <label class="check"><input type="checkbox" id="p-autovideo"> Avvia il video automaticamente quando scatta un avviso</label>
       <label class="check"><input type="checkbox" id="p-autolisten"> Avvia l'ascolto (solo audio) appena la camera è online</label>
       <label class="check"><input type="checkbox" id="p-offline"> Avvisa se la camera va offline</label>
-      <label class="check"><input type="checkbox" id="p-battery"> Avvisa se la batteria della camera è sotto il ${LOW_BATTERY} %</label>
+      <label class="check"><input type="checkbox" id="p-battery"> Avvisa se la batteria della camera è sotto il ${LOW_BATTERY}&nbsp;%</label>
       <label class="check"><input type="checkbox" id="p-awake"> Tieni lo schermo acceso</label>
       <div class="actions">
         <button id="p-notify" class="btn">🔔 Abilita notifiche</button>
@@ -137,9 +137,11 @@ export function renderViewer(root) {
     <div class="card">
       <h3 class="section-title">🎚️ Sensibilità della camera <span class="muted small" id="r-cam-name"></span></h3>
       <label class="range">Movimento <span id="r-motion-v"></span>
-        <input type="range" id="r-motion" min="1" max="10" step="1"></label>
+        <input type="range" id="r-motion" min="1" max="10" step="1">
+        <span class="range-ends"><span>meno sensibile</span><span>più sensibile</span></span></label>
       <label class="range">Pianto <span id="r-cry-v"></span>
-        <input type="range" id="r-cry" min="1" max="10" step="1"></label>
+        <input type="range" id="r-cry" min="1" max="10" step="1">
+        <span class="range-ends"><span>meno sensibile</span><span>più sensibile</span></span></label>
       <label>Registra eventi da livello
         <select id="r-minlevel">
           <option value="1">1 · Leggero / Rumore</option>
@@ -525,7 +527,7 @@ export function renderViewer(root) {
       el.events.innerHTML = '<li class="muted">Nessun evento.</li>';
       return;
     }
-    el.events.innerHTML = events.map((e) => eventRowHtml(e, tsToMillis(e.ts) || e.tsLocal)).join('');
+    el.events.innerHTML = eventListHtml(events, (e) => tsToMillis(e.ts) || e.tsLocal);
   }
 
   // ----- timer del riposino (il valore vive sulla camera; qui si mostra e si può riavviare) -----
