@@ -10,11 +10,12 @@ import {
 import { CameraStreamer } from '../rtc.js';
 import { getDeviceId, getDeviceName, setDeviceName, prefs } from '../config.js';
 import {
-  $, toast, throttle, escapeHtml, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage,
-  formatDuration, formatDurationWords, eventListHtml, accountCardHtml, appearanceCardHtml, bindLevelDetails,
+  $, toast, throttle, escapeHtml, formatTime, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage,
+  formatDuration, formatDurationWords, eventListHtml, accountCardHtml, appearanceCardHtml, bindLevelDetails, ntfySubscribeHtml,
 } from '../ui.js';
 import { WakeLockKeeper } from '../alerts.js';
 import { watchBattery, batteryLabel, isLowBattery } from '../battery.js';
+import { normalizePush, randomTopic, subscribeLink, sendNtfy, pushMessageFor, viewerClickUrl, DEFAULT_NTFY_SERVER } from '../push.js';
 
 const HEARTBEAT_MS = 20000;
 const STATE_PUBLISH_MS = 1500;
@@ -95,6 +96,29 @@ export function renderCamera(root) {
       <p class="muted small">Modificabili anche dal visualizzatore.</p>
       <p class="muted small" id="cam-thresholds"></p>
     </div>
+    <div class="card" id="push-card">
+      <h3 class="section-title">📣 Notifiche push (ntfy)</h3>
+      <p class="muted small">Notifiche di sistema sul telefono di chi guarda <b>anche a browser chiuso e schermo spento</b>, inviate da questa camera tramite il servizio gratuito ntfy. Il nome del topic è la "chiave": non condividerlo.</p>
+      <label class="check"><input type="checkbox" id="push-enabled"> Invia notifiche push</label>
+      <div class="row">
+        <label class="grow">Topic <input id="push-topic" spellcheck="false" autocapitalize="off"></label>
+        <label class="grow">Server <input id="push-server" spellcheck="false" autocapitalize="off" placeholder="${DEFAULT_NTFY_SERVER}"></label>
+      </div>
+      <div class="actions">
+        <button id="push-new-topic" class="btn small">🎲 Nuovo topic</button>
+        <button id="push-copy" class="btn small">📋 Copia topic</button>
+        <button id="push-test" class="btn small primary">Invia notifica di prova</button>
+      </div>
+      <div class="row">
+        <label class="grow">Pianto da livello
+          <select id="push-cry"><option value="1">1 · Rumore</option><option value="2">2 · Lamento</option><option value="3">3 · Pianto</option></select></label>
+        <label class="grow">Movimento da livello
+          <select id="push-motion"><option value="1">1 · Leggero</option><option value="2">2 · Moderato</option><option value="3">3 · Intenso</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" id="push-battery"> Avvisa quando la batteria della camera è scarica</label>
+      <p class="muted small" id="push-status"></p>
+      <div id="push-howto"></div>
+    </div>
     ${appearanceCardHtml(prefs.getTheme())}
     ${accountCardHtml(auth?.currentUser?.email)}`)}
 
@@ -120,6 +144,17 @@ export function renderCamera(root) {
     keepOn: $('#cam-keep-on', root),
     night: $('#cam-night', root),
     nightStatus: $('#cam-night-status', root),
+    pushEnabled: $('#push-enabled', root),
+    pushTopic: $('#push-topic', root),
+    pushServer: $('#push-server', root),
+    pushNewTopic: $('#push-new-topic', root),
+    pushCopy: $('#push-copy', root),
+    pushTest: $('#push-test', root),
+    pushCry: $('#push-cry', root),
+    pushMotion: $('#push-motion', root),
+    pushBattery: $('#push-battery', root),
+    pushStatus: $('#push-status', root),
+    pushHowto: $('#push-howto', root),
     viewers: $('#cam-viewers', root),
     battery: $('#cam-battery', root),
     start: $('#cam-start', root),
@@ -146,6 +181,8 @@ export function renderCamera(root) {
     lastHeartbeat: 0,
     battery: null,
     unwatchBattery: null,
+    push: normalizePush(prefs.getPush()),
+    pushBatteryNotified: false,
     napStartedAt: null,
     napTimer: null,
     stream: null,
@@ -436,6 +473,12 @@ export function renderCamera(root) {
       el.battery.classList.toggle('low', isLowBattery(b, 20));
     }
     if (state.running) S.setDoc(docRef(), { battery: b }, { merge: true }).catch(() => {});
+    if (state.running && b && isLowBattery(b) && !state.pushBatteryNotified) {
+      state.pushBatteryNotified = true;
+      sendPush('battery', 0, { level: b.level });
+    } else if (b && (b.charging || b.level > 20)) {
+      state.pushBatteryNotified = false;
+    }
   }
   watchBattery(onBattery).then((unwatch) => {
     state.unwatchBattery = unwatch;
@@ -461,6 +504,7 @@ export function renderCamera(root) {
       mode: 'full',
       battery: state.battery,
       napStartedAt: state.napStartedAt,
+      push: publicPush(),
       status: 'online',
       monitoring: true,
       settings,
@@ -491,12 +535,94 @@ export function renderCamera(root) {
     if (!log) return;
     const label = type === 'motion' ? MOTION_LABELS[level] : CRY_LABELS[level];
     addLocalEvent({ type, level, label, at: now });
+    sendPush(type, level);
     try {
       await S.addDoc(eventsCol(cameraId), { type, level, score, label, ts: S.serverTimestamp(), tsLocal: now });
     } catch (err) {
       console.error('Evento non registrato', err);
     }
   }
+
+  // ----- notifiche push (ntfy) -----
+  function publicPush() {
+    const p = state.push;
+    return { enabled: p.enabled && !!p.topic, server: p.server, topic: p.topic, motionLevel: p.motionLevel, cryLevel: p.cryLevel };
+  }
+
+  async function sendPush(type, level, extra = {}) {
+    const p = state.push;
+    if (!p.enabled || !p.topic) return false;
+    if (type === 'cry' && level < p.cryLevel) return false;
+    if (type === 'motion' && level < p.motionLevel) return false;
+    if (type === 'battery' && !p.battery) return false;
+    const msg = pushMessageFor(type, level, getDeviceName(), extra);
+    try {
+      await sendNtfy(p, { ...msg, click: viewerClickUrl() });
+      el.pushStatus.textContent = `Ultima notifica inviata: ${msg.title} (${formatTime(Date.now())}).`;
+      return true;
+    } catch (err) {
+      console.warn('Notifica ntfy non inviata', err);
+      el.pushStatus.textContent = `Invio non riuscito: ${err.message}`;
+      return false;
+    }
+  }
+
+  function renderPushUi() {
+    const p = state.push;
+    el.pushEnabled.checked = p.enabled;
+    el.pushTopic.value = p.topic;
+    el.pushServer.value = p.server === DEFAULT_NTFY_SERVER ? '' : p.server;
+    el.pushCry.value = String(p.cryLevel);
+    el.pushMotion.value = String(p.motionLevel);
+    el.pushBattery.checked = p.battery;
+    el.pushHowto.innerHTML = p.topic ? ntfySubscribeHtml(subscribeLink(p), p.topic, p.server) : '';
+    el.pushTest.disabled = !p.topic;
+    if (!p.topic) el.pushStatus.textContent = 'Genera un topic per iniziare.';
+  }
+
+  function savePush(patch) {
+    state.push = normalizePush({ ...state.push, ...patch });
+    prefs.setPush(state.push);
+    renderPushUi();
+    if (state.running) S.setDoc(docRef(), { push: publicPush() }, { merge: true }).catch(() => {});
+  }
+
+  el.pushEnabled.addEventListener('change', () => {
+    if (el.pushEnabled.checked && !state.push.topic) savePush({ enabled: true, topic: randomTopic() });
+    else savePush({ enabled: el.pushEnabled.checked });
+  });
+  el.pushTopic.addEventListener('change', () => savePush({ topic: el.pushTopic.value.trim() }));
+  el.pushServer.addEventListener('change', () => savePush({ server: el.pushServer.value.trim() }));
+  el.pushCry.addEventListener('change', () => savePush({ cryLevel: el.pushCry.value }));
+  el.pushMotion.addEventListener('change', () => savePush({ motionLevel: el.pushMotion.value }));
+  el.pushBattery.addEventListener('change', () => savePush({ battery: el.pushBattery.checked }));
+  el.pushNewTopic.addEventListener('click', () => {
+    if (state.push.topic && !confirm('Generare un nuovo topic? I telefoni iscritti a quello attuale smetteranno di ricevere le notifiche.')) return;
+    savePush({ topic: randomTopic() });
+  });
+  el.pushCopy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(state.push.topic);
+      toast('Topic copiato', 'ok');
+    } catch {
+      toast('Copia non riuscita: seleziona e copia il testo a mano', 'error');
+    }
+  });
+  el.pushTest.addEventListener('click', async () => {
+    el.pushTest.disabled = true;
+    const msg = pushMessageFor('test', 0, getDeviceName());
+    try {
+      await sendNtfy(state.push, { ...msg, click: viewerClickUrl() });
+      toast('Notifica di prova inviata: controlla l\'app ntfy', 'ok', 5000);
+      el.pushStatus.textContent = `Notifica di prova inviata alle ${formatTime(Date.now())}.`;
+    } catch (err) {
+      toast(`Invio non riuscito: ${err.message}`, 'error', 6000);
+      el.pushStatus.textContent = `Invio non riuscito: ${err.message}`;
+    } finally {
+      el.pushTest.disabled = false;
+    }
+  });
+  renderPushUi();
 
   function addLocalEvent(ev) {
     state.localEvents.unshift(ev);
@@ -634,6 +760,7 @@ export function renderCamera(root) {
 
   async function stop({ unmount = false, takenOver = false } = {}) {
     const wasRunning = state.running;
+    if (wasRunning && !takenOver && !unmount) sendPush('stopped', 0);
     state.running = false;
     publishState.cancel();
     persistSettings.cancel();

@@ -94,6 +94,11 @@ code { background: var(--card-2); padding: 1px 5px; border-radius: 5px; font-siz
 .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .card-head .section-title { margin: 0; }
 
+/* Notifiche push */
+ol.steps { margin: 8px 0; padding-left: 20px; color: var(--muted); }
+ol.steps li { margin-bottom: 6px; }
+.topic-code { font-size: 0.95rem; user-select: all; -webkit-user-select: all; }
+
 /* Ascolto (solo audio) */
 .listen-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--card-2); border: 1px solid var(--border); font-weight: 600; }
 .listen-row .listen-meter { flex: 1; margin: 0; height: 8px; }

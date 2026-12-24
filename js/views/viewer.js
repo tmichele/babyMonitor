@@ -6,13 +6,14 @@ import { ViewerStream } from '../rtc.js';
 import { getDeviceId, prefs } from '../config.js';
 import {
   $, $$, toast, escapeHtml, formatTime, formatAgo, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage,
-  formatDuration, eventListHtml, accountCardHtml, appearanceCardHtml, bindLevelDetails,
+  formatDuration, eventListHtml, accountCardHtml, appearanceCardHtml, bindLevelDetails, ntfySubscribeHtml,
 } from '../ui.js';
 import {
   beep, vibrate, notify, requestNotifications, notificationState, isIOS, isStandalone, unlockAudio, WakeLockKeeper,
 } from '../alerts.js';
 import { attachZoom, attachFullscreen } from '../zoom.js';
 import { normalizeBattery, batteryLabel, isLowBattery, LOW_BATTERY } from '../battery.js';
+import { normalizePush, subscribeLink, sendNtfy, pushMessageFor, viewerClickUrl } from '../push.js';
 
 const OFFLINE_AFTER_MS = 90000;
 
@@ -134,6 +135,10 @@ export function renderViewer(root) {
       </div>
       <p class="muted small" id="p-notify-hint"></p>
     </div>
+    <div class="card" id="push-card">
+      <h3 class="section-title">📣 Notifiche push sul telefono (ntfy)</h3>
+      <div id="push-info"></div>
+    </div>
     <div class="card">
       <h3 class="section-title">🎚️ Sensibilità della camera <span class="muted small" id="r-cam-name"></span></h3>
       <label class="range">Movimento <span id="r-motion-v"></span>
@@ -198,6 +203,7 @@ export function renderViewer(root) {
     pNotify: $('#p-notify', root),
     pTest: $('#p-test', root),
     pNotifyHint: $('#p-notify-hint', root),
+    pushInfo: $('#push-info', root),
     rMotion: $('#r-motion', root),
     rMotionV: $('#r-motion-v', root),
     rCry: $('#r-cry', root),
@@ -230,6 +236,7 @@ export function renderViewer(root) {
     lastAlert: { motion: 0, cry: 0 },
     wasOnline: null,
     lowBatteryAlerted: false,
+    pushKey: null,
     napStartedAt: null,
     napTimer: null,
     staleTimer: null,
@@ -456,6 +463,7 @@ export function renderViewer(root) {
     el.status.textContent = online ? (audioOnly ? 'online · solo audio' : 'online') : 'offline';
     const settings = normalizeSettings(d.settings);
     const mThr = scaledThresholds(settings.motionThresholds, settings.motionSensitivity);
+    renderPushInfo(d);
 
     // Offline: nessun dato non deve sembrare "tutto tranquillo".
     el.motion.card.classList.toggle('unavailable', !online || audioOnly);
@@ -528,6 +536,44 @@ export function renderViewer(root) {
       return;
     }
     el.events.innerHTML = eventListHtml(events, (e) => tsToMillis(e.ts) || e.tsLocal);
+  }
+
+  // ----- notifiche push: la camera invia, qui si spiega come iscriversi -----
+  function renderPushInfo(d) {
+    const p = normalizePush(d.push);
+    const key = `${p.enabled}|${p.server}|${p.topic}`;
+    if (key === state.pushKey) return;
+    state.pushKey = key;
+    if (!p.enabled || !p.topic) {
+      el.pushInfo.innerHTML = '<p class="muted small">Per ricevere notifiche anche a browser chiuso e schermo spento, attiva le <b>Notifiche push (ntfy)</b> nelle Impostazioni della camera: qui comparirà il topic a cui iscriversi.</p>';
+      return;
+    }
+    el.pushInfo.innerHTML = `
+      <p class="muted small">La camera <b>${escapeHtml(d.name || 'Camera')}</b> invia le notifiche a questo topic:</p>
+      ${ntfySubscribeHtml(subscribeLink(p), p.topic, p.server)}
+      <div class="actions">
+        <button id="push-copy-v" class="btn small">📋 Copia topic</button>
+        <a class="btn small" href="${escapeHtml(subscribeLink(p))}" target="_blank" rel="noopener">↗ Apri in ntfy</a>
+        <button id="push-test-v" class="btn small primary">Invia notifica di prova</button>
+      </div>
+      <p class="muted small" id="push-status-v"></p>`;
+    $('#push-copy-v', el.pushInfo).addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(p.topic);
+        toast('Topic copiato', 'ok');
+      } catch {
+        toast('Copia non riuscita: seleziona e copia il testo a mano', 'error');
+      }
+    });
+    $('#push-test-v', el.pushInfo).addEventListener('click', async () => {
+      const status = $('#push-status-v', el.pushInfo);
+      try {
+        await sendNtfy(p, { ...pushMessageFor('test', 0, d.name), click: viewerClickUrl() });
+        status.textContent = 'Notifica di prova inviata: se l\'app ntfy è iscritta al topic, la vedi tra pochi secondi.';
+      } catch (err) {
+        status.textContent = `Invio non riuscito: ${err.message}`;
+      }
+    });
   }
 
   // ----- timer del riposino (il valore vive sulla camera; qui si mostra e si può riavviare) -----
