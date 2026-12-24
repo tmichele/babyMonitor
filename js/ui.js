@@ -9,18 +9,28 @@ export function escapeHtml(value) {
   ));
 }
 
-export function toast(message, type = 'info', ms = 3500) {
+const TOAST_MS = { ok: 2200, info: 3000, error: 5000 };
+const TOAST_MAX = 2;
+
+/** Avviso a comparsa: al massimo due visibili (i nuovi scalzano i vecchi), tocco per chiudere. */
+export function toast(message, type = 'info', ms) {
   const host = document.getElementById('toasts');
   if (!host) return;
-  const el = document.createElement('div');
+  const duration = ms || TOAST_MS[type] || TOAST_MS.info;
+  while (host.children.length >= TOAST_MAX) host.firstElementChild.remove();
+  const el = document.createElement('button');
+  el.type = 'button';
   el.className = `toast ${type}`;
   el.textContent = message;
-  host.appendChild(el);
-  requestAnimationFrame(() => el.classList.add('show'));
-  setTimeout(() => {
+  el.setAttribute('aria-label', `${message}. Tocca per chiudere`);
+  const close = () => {
     el.classList.remove('show');
     setTimeout(() => el.remove(), 300);
-  }, ms);
+  };
+  el.addEventListener('click', close);
+  host.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(close, duration);
 }
 
 /** Throttle con chiamata iniziale immediata e chiamata finale garantita. */
@@ -144,6 +154,18 @@ export function subpageHtml(id, title, backHref, bodyHtml) {
         <h2>${title}</h2>
       </div>
       ${bodyHtml}
+    </div>
+  </div>`;
+}
+
+/** Scheda Account comune alle pagine Impostazioni: email, cambio ruolo, uscita. */
+export function accountCardHtml(email) {
+  return `<div class="card" id="account-card">
+    <h3 class="section-title">👤 Account</h3>
+    <p class="muted small">Connesso come <b>${escapeHtml(email || '')}</b>. Lo stesso account va usato su tutti i dispositivi.</p>
+    <div class="actions">
+      <a class="btn" href="#/home">🔁 Cambia ruolo</a>
+      <button id="btn-logout" class="btn">Esci</button>
     </div>
   </div>`;
 }

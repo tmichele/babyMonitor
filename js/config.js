@@ -8,6 +8,7 @@ const KEYS = {
   cameraSettings: 'babymonitor.cameraSettings',
   cameraKeepScreenOn: 'babymonitor.cameraKeepScreenOn',
   cameraNightMode: 'babymonitor.cameraNightMode',
+  lastRole: 'babymonitor.lastRole',
   viewerPrefs: 'babymonitor.viewerPrefs',
   selectedCamera: 'babymonitor.selectedCamera',
   videoSource: 'babymonitor.videoSource',
@@ -171,4 +172,9 @@ export const prefs = {
   setCameraNightMode: (v) => writeJson(KEYS.cameraNightMode, !!v),
   setCameraKeepScreenOn: (v) => writeJson(KEYS.cameraKeepScreenOn, !!v),
   setVideoSource: (id) => writeJson(KEYS.videoSource, id),
+  getLastRole: () => {
+    const r = readJson(KEYS.lastRole, null);
+    return r === 'camera' || r === 'viewer' ? r : null;
+  },
+  setLastRole: (r) => writeJson(KEYS.lastRole, r === 'camera' || r === 'viewer' ? r : null),
 };

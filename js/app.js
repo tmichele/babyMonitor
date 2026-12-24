@@ -1,5 +1,5 @@
 // Bootstrap: configurazione → Firebase → auth → router hash-based.
-import { loadFirebaseConfig } from './config.js';
+import { loadFirebaseConfig, prefs } from './config.js';
 import { initFirebase, auth, A } from './firebase.js';
 import { renderSetup } from './views/setup.js';
 import { renderAuth } from './views/auth.js';
@@ -59,28 +59,32 @@ function currentRoute() {
 
 function renderTopbar() {
   const { main: route, sub } = parseRoute();
-  const roleBadge = route === 'camera' ? '<span class="badge role">📷 Camera</span>'
-    : route === 'viewer' ? '<span class="badge role">📱 Visualizzatore</span>' : '';
   const navIcon = (key, icon, label) => {
     const active = sub === key;
     return `<a class="icon-btn ${active ? 'active' : ''}" id="nav-${key}" href="#/${route}${active ? '' : `/${key}`}" title="${label}" aria-label="${label}" aria-pressed="${active}">${icon}</a>`;
   };
-  const nav = user && (route === 'camera' || route === 'viewer')
-    ? navIcon('events', '🕒', 'Eventi') + navIcon('settings', '⚙️', 'Impostazioni')
-    : '';
+  const inRole = user && (route === 'camera' || route === 'viewer');
+  const nav = inRole ? navIcon('events', '🕒', 'Eventi') + navIcon('settings', '⚙️', 'Impostazioni') : '';
   const batteryBadge = batterySupported()
     ? `<span class="badge battery ${battery && !battery.charging && battery.level <= 20 ? 'low' : ''}" id="topbar-battery" title="Batteria di questo dispositivo">${batteryLabel(battery)}</span>`
     : '';
-  topRight.innerHTML = user
-    ? `${roleBadge}${batteryBadge}${nav}<span class="user muted" title="${escapeHtml(user.email || '')}">${escapeHtml(user.email || '')}</span>
-       <button id="btn-logout" class="btn small">Esci</button>`
-    : (firebaseReady ? batteryBadge : '<a class="btn small" href="#/setup">Configura</a>');
-  $('#btn-logout', topRight)?.addEventListener('click', async () => {
-    if (route === 'camera' && !confirm('Uscendo il monitoraggio si ferma. Continuare?')) return;
-    await A.signOut(auth);
-    location.hash = '#/';
-  });
+  // Niente "Esci" in barra: sta nella pagina Impostazioni (e nella Home), dove non si tocca per sbaglio.
+  topRight.innerHTML = user ? `${batteryBadge}${nav}` : (firebaseReady ? batteryBadge : '<a class="btn small" href="#/setup">Configura</a>');
 }
+
+/** Collega il pulsante Esci della scheda Account (pagine Impostazioni e Home). */
+export async function logout({ confirmText } = {}) {
+  if (confirmText && !confirm(confirmText)) return;
+  await A.signOut(auth);
+  location.hash = '#/';
+}
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('#btn-logout');
+  if (!btn) return;
+  const { main } = parseRoute();
+  const monitoring = main === 'camera' && document.getElementById('cam-stop') && !document.getElementById('cam-stop').hidden;
+  logout({ confirmText: monitoring ? 'Uscendo il monitoraggio si ferma. Continuare?' : null });
+});
 
 function route() {
   const { main: r, sub } = parseRoute();
@@ -88,8 +92,17 @@ function route() {
   if (r === 'setup' || !firebaseReady) return mount('setup', renderSetup, '', { error: initError });
   if (user === undefined) return mount('loading', renderLoading);
   if (!user) return mount('auth', renderAuth);
-  if (r === 'camera') return mount('camera', renderCamera, sub);
-  if (r === 'viewer') return mount('viewer', renderViewer, sub);
+  if (r === 'camera' || r === 'viewer') {
+    prefs.setLastRole(r);
+    return mount(r, r === 'camera' ? renderCamera : renderViewer, sub);
+  }
+  if (r === 'home') return mount('home', renderHome);
+  // Percorso vuoto: questo dispositivo ha sempre lo stesso ruolo, aprilo direttamente.
+  const last = prefs.getLastRole();
+  if (last) {
+    location.replace(`#/${last}`);
+    return undefined;
+  }
   return mount('home', renderHome);
 }
 
