@@ -132,7 +132,8 @@ body.subpage-open { overflow: hidden; }
 /* Form */
 label { display: block; font-size: 0.9rem; color: var(--muted); margin-bottom: 10px; }
 label.check { display: flex; align-items: center; gap: 10px; color: var(--text); }
-label.range span { float: right; color: var(--text); font-weight: 600; }
+label.range > span:first-child, label.range > span:not(.range-ends) { float: right; color: var(--text); font-weight: 600; }
+label.range .range-ends { display: flex; justify-content: space-between; float: none; font-weight: 400; color: var(--muted); font-size: 0.75rem; margin-top: 2px; }
 input[type="text"], input[type="email"], input[type="password"], input:not([type]), select, textarea {
   display: block; width: 100%; margin-top: 4px;
   background: var(--card-2); color: var(--text); border: 1px solid var(--border); border-radius: 10px;
@@ -156,7 +157,7 @@ summary { cursor: pointer; color: var(--accent); }
 .btn.primary { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn.link { background: transparent; border-color: transparent; color: var(--accent); font-weight: 500; }
-.btn.small { padding: 6px 10px; font-size: 0.85rem; }
+.btn.small { padding: 10px 12px; min-height: 44px; font-size: 0.9rem; }
 .btn.big { padding: 14px 22px; font-size: 1.05rem; flex: 1 1 auto; }
 
 /* Ruoli */
@@ -182,10 +183,10 @@ summary { cursor: pointer; color: var(--accent); }
 .zoom-controls { position: absolute; bottom: 10px; right: 10px; display: flex; gap: 6px; z-index: 2; }
 .preview .mute-btn { position: absolute; bottom: 10px; left: 10px; z-index: 2; }
 .stream-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.stream-controls .btn { width: 100%; }
+.stream-controls .btn { width: 100%; white-space: nowrap; padding-left: 8px; padding-right: 8px; font-size: 1rem; }
 .night-row[hidden] { display: none; }
 .zoom-btn {
-  min-width: 36px; height: 36px; padding: 0 10px; border-radius: 10px; border: 0; cursor: pointer;
+  min-width: 44px; height: 44px; padding: 0 12px; border-radius: 12px; border: 0; cursor: pointer;
   background: rgba(15, 23, 42, 0.75); color: #fff; font: inherit; font-weight: 700; font-size: 1.05rem;
 }
 .zoom-btn:disabled { opacity: 0.4; cursor: default; }
@@ -278,6 +279,9 @@ button.level-card { display: block; width: 100%; text-align: left; font: inherit
 .events li[data-level="2"] { border-left-color: var(--lv2); }
 .events li[data-level="3"] { border-left-color: var(--lv3); }
 .ev-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ev-ago { font-size: 0.8rem; }
+.events .ev-day { background: none; border: 0; padding: 10px 0 2px; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.events .ev-day:first-child { padding-top: 0; }
 .ev-type { font-weight: 600; }
 .ev-label { margin-left: auto; color: var(--muted); }
 
