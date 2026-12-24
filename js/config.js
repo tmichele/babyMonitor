@@ -9,6 +9,7 @@ const KEYS = {
   cameraKeepScreenOn: 'babymonitor.cameraKeepScreenOn',
   cameraNightMode: 'babymonitor.cameraNightMode',
   lastRole: 'babymonitor.lastRole',
+  theme: 'babymonitor.theme',
   viewerPrefs: 'babymonitor.viewerPrefs',
   selectedCamera: 'babymonitor.selectedCamera',
   videoSource: 'babymonitor.videoSource',
@@ -177,4 +178,19 @@ export const prefs = {
     return r === 'camera' || r === 'viewer' ? r : null;
   },
   setLastRole: (r) => writeJson(KEYS.lastRole, r === 'camera' || r === 'viewer' ? r : null),
+  getTheme: () => {
+    const t = readJson(KEYS.theme, 'auto');
+    return t === 'dark' || t === 'light' ? t : 'auto';
+  },
+  setTheme: (t) => writeJson(KEYS.theme, t === 'dark' || t === 'light' ? t : null),
 };
+
+/** Applica il tema scelto (auto = segue il sistema) all'elemento radice. */
+export function applyTheme(theme = prefs.getTheme()) {
+  const root = globalThis.document?.documentElement;
+  if (!root) return;
+  if (theme === 'dark' || theme === 'light') root.dataset.theme = theme;
+  else delete root.dataset.theme;
+  const meta = globalThis.document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim() || '#0f172a');
+}

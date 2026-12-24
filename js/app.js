@@ -1,5 +1,5 @@
 // Bootstrap: configurazione → Firebase → auth → router hash-based.
-import { loadFirebaseConfig, prefs } from './config.js';
+import { loadFirebaseConfig, prefs, applyTheme } from './config.js';
 import { initFirebase, auth, A } from './firebase.js';
 import { renderSetup } from './views/setup.js';
 import { renderAuth } from './views/auth.js';
@@ -107,6 +107,13 @@ function route() {
 }
 
 async function boot() {
+  applyTheme();
+  document.addEventListener('change', (e) => {
+    if (e.target?.id === 'theme-select') {
+      prefs.setTheme(e.target.value);
+      applyTheme();
+    }
+  });
   const config = loadFirebaseConfig();
   document.addEventListener('pointerdown', unlockAudio, { once: true });
   registerServiceWorker();

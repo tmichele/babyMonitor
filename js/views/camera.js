@@ -11,7 +11,7 @@ import { CameraStreamer } from '../rtc.js';
 import { getDeviceId, getDeviceName, setDeviceName, prefs } from '../config.js';
 import {
   $, toast, throttle, escapeHtml, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage,
-  formatDuration, formatDurationWords, eventRowHtml, accountCardHtml,
+  formatDuration, formatDurationWords, eventRowHtml, accountCardHtml, appearanceCardHtml, bindLevelDetails,
 } from '../ui.js';
 import { WakeLockKeeper } from '../alerts.js';
 import { watchBattery, batteryLabel, isLowBattery } from '../battery.js';
@@ -43,8 +43,8 @@ export function renderCamera(root) {
       </div>
       <div class="actions">
         <button id="cam-start" class="btn primary big">▶ Avvia monitoraggio</button>
-        <button id="cam-stop" class="btn danger big" hidden>■ Ferma</button>
-        <button id="cam-dark" class="btn" hidden>🌙 Schermo scuro</button>
+        <button id="cam-dark" class="btn primary big" hidden>🌙 Schermo scuro</button>
+        <button id="cam-stop" class="btn" hidden>■ Ferma</button>
       </div>
       <div class="nap-row" id="nap-row" hidden>
         <span class="nap-label">😴 Riposino</span>
@@ -93,6 +93,7 @@ export function renderCamera(root) {
       <p class="muted small">Modificabili anche dal visualizzatore.</p>
       <p class="muted small" id="cam-thresholds"></p>
     </div>
+    ${appearanceCardHtml(prefs.getTheme())}
     ${accountCardHtml(auth?.currentUser?.email)}`)}
 
   <div id="dark-screen" class="dark-screen" hidden>
@@ -681,7 +682,11 @@ export function renderCamera(root) {
   }
 
   el.start.addEventListener('click', start);
-  el.stop.addEventListener('click', () => stop());
+  el.stop.addEventListener('click', () => {
+    if (!confirm('Fermare il monitoraggio? Il visualizzatore non riceverà più livelli, avvisi e video.')) return;
+    stop();
+  });
+  bindLevelDetails(root);
   el.dark.addEventListener('click', () => {
     el.darkScreen.hidden = false;
   });

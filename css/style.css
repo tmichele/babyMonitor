@@ -34,6 +34,18 @@
     color-scheme: light;
   }
 }
+:root[data-theme="light"] {
+  --bg: #f1f5f9;
+  --bg-2: #ffffff;
+  --card: #ffffff;
+  --card-2: #f8fafc;
+  --text: #0f172a;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --lv0: #cbd5e1;
+  --shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  color-scheme: light;
+}
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -168,6 +180,10 @@ summary { cursor: pointer; color: var(--accent); }
 .preview.zoomed { cursor: grab; }
 .preview.zoomed:active { cursor: grabbing; }
 .zoom-controls { position: absolute; bottom: 10px; right: 10px; display: flex; gap: 6px; z-index: 2; }
+.preview .mute-btn { position: absolute; bottom: 10px; left: 10px; z-index: 2; }
+.stream-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.stream-controls .btn { width: 100%; }
+.night-row[hidden] { display: none; }
 .zoom-btn {
   min-width: 36px; height: 36px; padding: 0 10px; border-radius: 10px; border: 0; cursor: pointer;
   background: rgba(15, 23, 42, 0.75); color: #fff; font: inherit; font-weight: 700; font-size: 1.05rem;
@@ -210,6 +226,12 @@ body.fs-open { overflow: hidden; }
 .level-head h3 { margin: 0; }
 .level-icon { font-size: 1.3rem; }
 .level-label { font-size: 1.5rem; font-weight: 800; margin: 4px 0 8px; color: var(--lv0); }
+/* Il riquadro è un pulsante: tocco per mostrare i dettagli tecnici */
+button.level-card { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.level-head .level-more { margin-left: auto; color: var(--muted); font-size: 0.95rem; }
+.level-card .level-details { display: none; }
+.level-card.details-open .level-details { display: block; }
+.level-card.details-open .level-more { color: var(--accent); }
 .level-card.unavailable { opacity: 0.6; border-left-color: var(--lv0); animation: none; }
 .level-card.unavailable .level-label { color: var(--muted); }
 .level-card.unavailable .seg { opacity: 0.2; }
