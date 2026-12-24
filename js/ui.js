@@ -136,13 +136,38 @@ export function setMeter(el, pct) {
 }
 
 export function levelCardHtml(prefix, title, icon) {
-  return `<div class="panel level-card" id="${prefix}-card" data-level="0">
-    <div class="level-head"><span class="level-icon" aria-hidden="true">${icon}</span><h3>${title}</h3></div>
+  return `<button type="button" class="panel level-card" id="${prefix}-card" data-level="0" aria-expanded="false" title="Tocca per i dettagli">
+    <div class="level-head"><span class="level-icon" aria-hidden="true">${icon}</span><h3>${title}</h3><span class="level-more" aria-hidden="true">ⓘ</span></div>
     <div class="level-label" id="${prefix}-label" data-level="0">—</div>
     ${levelBarHtml(`${prefix}-bar`)}
     <div class="meter"><div class="meter-fill" id="${prefix}-meter"></div></div>
-    <small class="muted" id="${prefix}-score">—</small>
-  </div>`;
+    <small class="muted level-details" id="${prefix}-score">—</small>
+  </button>`;
+}
+
+/** I dettagli tecnici dei riquadri compaiono solo toccando il riquadro (stato condiviso tra i due). */
+export function bindLevelDetails(root) {
+  const cards = $$('.level-card', root);
+  let open = false;
+  try {
+    open = localStorage.getItem('babymonitor.levelDetails') === '1';
+  } catch {
+    /* ignora */
+  }
+  const apply = () => cards.forEach((c) => {
+    c.classList.toggle('details-open', open);
+    c.setAttribute('aria-expanded', String(open));
+  });
+  cards.forEach((c) => c.addEventListener('click', () => {
+    open = !open;
+    try {
+      localStorage.setItem('babymonitor.levelDetails', open ? '1' : '0');
+    } catch {
+      /* ignora */
+    }
+    apply();
+  }));
+  apply();
 }
 
 /** Pagina secondaria (eventi, impostazioni) che si apre sopra la vista principale senza smontarla. */
@@ -155,6 +180,18 @@ export function subpageHtml(id, title, backHref, bodyHtml) {
       </div>
       ${bodyHtml}
     </div>
+  </div>`;
+}
+
+/** Scheda Aspetto comune alle pagine Impostazioni: tema. */
+export function appearanceCardHtml(theme) {
+  const opt = (v, label) => `<option value="${v}" ${theme === v ? 'selected' : ''}>${label}</option>`;
+  return `<div class="card" id="appearance-card">
+    <h3 class="section-title">🎨 Aspetto</h3>
+    <label>Tema
+      <select id="theme-select">${opt('auto', 'Automatico (come il sistema)')}${opt('dark', 'Scuro')}${opt('light', 'Chiaro')}</select>
+    </label>
+    <p class="muted small">Di notte il tema scuro riduce la luce dello schermo.</p>
   </div>`;
 }
 

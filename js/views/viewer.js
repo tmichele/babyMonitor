@@ -6,7 +6,7 @@ import { ViewerStream } from '../rtc.js';
 import { getDeviceId, prefs } from '../config.js';
 import {
   $, $$, toast, escapeHtml, formatTime, formatAgo, setLevel, setMeter, levelCardHtml, subpageHtml, showSubpage,
-  formatDuration, eventRowHtml, accountCardHtml,
+  formatDuration, eventRowHtml, accountCardHtml, appearanceCardHtml, bindLevelDetails,
 } from '../ui.js';
 import {
   beep, vibrate, notify, requestNotifications, notificationState, isIOS, isStandalone, unlockAudio, WakeLockKeeper,
@@ -67,13 +67,13 @@ export function renderViewer(root) {
             <button class="zoom-btn" id="z-in" title="Ingrandisci" aria-label="Ingrandisci">+</button>
             <button class="zoom-btn" id="z-fs" title="Schermo intero" aria-label="Schermo intero">⛶</button>
           </div>
+          <button class="zoom-btn mute-btn" id="v-mute" title="Disattiva audio" aria-label="Disattiva audio" aria-pressed="false" hidden>🔈</button>
         </div>
-        <div class="actions">
+        <div class="stream-controls">
           <button id="v-listen" class="btn big">🎧 Ascolta</button>
           <button id="v-listen-stop" class="btn danger big" hidden>⏹ Ferma ascolto</button>
-          <button id="v-start" class="btn primary big">▶ Avvia video</button>
+          <button id="v-start" class="btn primary big">▶ Video</button>
           <button id="v-stop" class="btn danger big" hidden>■ Ferma video</button>
-          <button id="v-mute" class="btn" hidden>🔈 Audio attivo</button>
         </div>
         <div class="listen-row" id="listen-row" hidden>
           <span id="listen-status">🎧 In ascolto</span>
@@ -82,7 +82,7 @@ export function renderViewer(root) {
         </div>
         <audio id="v-audio" autoplay></audio>
         <p class="muted small" id="v-msg" hidden></p>
-        <div class="night-row">
+        <div class="night-row" id="night-row" hidden>
           <label class="range grow">🌙 Visione notturna <span id="n-level-v">off</span>
             <input type="range" id="n-level" min="0" max="100" step="5"></label>
           <label class="check"><input type="checkbox" id="n-gray"> Bianco e nero</label>
@@ -96,7 +96,7 @@ export function renderViewer(root) {
             </feComponentTransfer>
           </filter>
         </svg>
-        <p class="muted small">Pizzica o fai doppio tocco per ingrandire, trascina per spostare. Eventi e impostazioni dalle icone 🕒 e ⚙️ in alto.</p>
+        <p class="muted small" id="v-hint" hidden>Pizzica o fai doppio tocco per ingrandire, trascina per spostare.</p>
       </div>
     </div>
 
@@ -150,6 +150,7 @@ export function renderViewer(root) {
       <div class="actions"><button id="r-save" class="btn primary">Invia alla camera</button></div>
       <p class="muted small" id="r-thresholds"></p>
     </div>
+    ${appearanceCardHtml(prefs.getTheme())}
     ${accountCardHtml(auth?.currentUser?.email)}`)}`;
 
   const el = {
@@ -168,6 +169,8 @@ export function renderViewer(root) {
     vStart: $('#v-start', root),
     vStop: $('#v-stop', root),
     vMute: $('#v-mute', root),
+    nightRow: $('#night-row', root),
+    vHint: $('#v-hint', root),
     vListen: $('#v-listen', root),
     vListenStop: $('#v-listen-stop', root),
     listenRow: $('#listen-row', root),
@@ -597,8 +600,8 @@ export function renderViewer(root) {
   function setConn(status, message) {
     if (status === 'muted') {
       el.video.muted = true;
-      el.vMute.textContent = '🔇 Audio disattivato: tocca per attivarlo';
-      showMsg('Il browser ha avviato il video senza audio: tocca il pulsante per attivarlo.');
+      setMuteButton();
+      showMsg('Il browser ha avviato il video senza audio: tocca l\'altoparlante nell\'anteprima per attivarlo.');
       return;
     }
     const [label, cls] = CONN_LABELS[status] || CONN_LABELS.idle;
@@ -608,6 +611,8 @@ export function renderViewer(root) {
     el.vStart.hidden = active;
     el.vStop.hidden = !active;
     el.vMute.hidden = status !== 'connected';
+    el.nightRow.hidden = status !== 'connected';
+    el.vHint.hidden = status !== 'connected';
     if (status === 'error') {
       if (message) toast(message, 'error', 6000);
       showMsg(message ? `Video non avviato: ${message}` : 'Video non avviato.', 'error');
@@ -629,7 +634,7 @@ export function renderViewer(root) {
       await stopListen();
     }
     el.video.muted = false;
-    el.vMute.textContent = '🔈 Audio attivo';
+    setMuteButton();
     state.stream = new ViewerStream({
       callsRef: callsCol(state.selectedId),
       videoEl: el.video,
@@ -804,10 +809,20 @@ export function renderViewer(root) {
   el.zFs.addEventListener('click', () => fullscreen.toggle());
   el.zOut.disabled = true;
 
+  function setMuteButton() {
+    const muted = el.video.muted;
+    el.vMute.textContent = muted ? '🔇' : '🔈';
+    const label = muted ? 'Attiva audio' : 'Disattiva audio';
+    el.vMute.title = label;
+    el.vMute.setAttribute('aria-label', label);
+    el.vMute.setAttribute('aria-pressed', String(muted));
+  }
   el.vMute.addEventListener('click', () => {
     el.video.muted = !el.video.muted;
-    el.vMute.textContent = el.video.muted ? '🔇 Audio disattivato' : '🔈 Audio attivo';
+    if (!el.video.muted) el.video.play().catch(() => {});
+    setMuteButton();
   });
+  bindLevelDetails(root);
 
   if (state.selectedId && !state.cameras.has(state.selectedId)) {
     // Verrà selezionata appena arriva l'elenco.

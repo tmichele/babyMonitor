@@ -263,6 +263,14 @@ try {
   check(true, 'connessione WebRTC stabilita');
   const dims = await waitFor(() => view.$eval('#v-video', (v) => (v.videoWidth > 0 ? [v.videoWidth, v.videoHeight] : null)), { label: 'frame video' });
   check(dims[0] > 0, `il visualizzatore riceve video ${dims[0]}x${dims[1]}`);
+  check(await view.$eval('#motion-card', (c) => !c.classList.contains('details-open') && getComputedStyle(c.querySelector('.level-details')).display === 'none'), 'dettagli tecnici nascosti di default');
+  await view.click('#motion-card');
+  check(await view.$eval('#cry-card', (c) => c.classList.contains('details-open')), 'un tocco sul riquadro mostra i dettagli (su entrambi)');
+  await view.click('#motion-card');
+  check(!(await view.$eval('#v-mute', (b) => b.hidden)) && !(await view.$eval('#night-row', (r) => r.hidden)), 'muto nell\'anteprima e visione notturna visibili con il video attivo');
+  await view.click('#v-mute');
+  check(await view.$eval('#v-video', (v) => v.muted) && (await view.$eval('#v-mute', (b) => b.textContent)) === '🔇', 'il pulsante muto nell\'anteprima silenzia il video');
+  await view.click('#v-mute');
   await view.fill('#n-level', '60');
   await view.dispatchEvent('#n-level', 'input');
   await view.check('#n-gray');
@@ -360,14 +368,25 @@ try {
   check(true, 'il video parte dalla nuova scheda camera');
   await view.click('#v-stop');
   await waitFor(() => view.$eval('#v-conn', (e) => e.textContent === 'Non connesso'), { label: 'video fermato (2)' });
+  cam2.once('dialog', (d) => d.accept());
   await cam2.click('#cam-stop');
   await cam2.close();
   await cam.click('#cam-start');
   await waitFor(() => cam.$eval('#cam-status', (e) => e.textContent === 'In ascolto'), { label: 'prima scheda riavviata' });
 
+  console.log('5d. Tema');
+  await goSub(view, 'viewer', 'settings');
+  await view.selectOption('#theme-select', 'dark');
+  check((await view.evaluate(() => document.documentElement.dataset.theme)) === 'dark', 'tema scuro applicato');
+  await view.selectOption('#theme-select', 'light');
+  check((await view.evaluate(() => document.documentElement.dataset.theme)) === 'light' && (await view.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgb(241, 245, 249)', 'tema chiaro forzato');
+  await view.selectOption('#theme-select', 'auto');
+  await goSub(view, 'viewer', '');
+
   console.log('6. Eventi e stop');
   const eventCount = await cam.evaluate(() => window.__fakeFirestore.list('users/').filter(([p]) => /\/events\//.test(p)).length);
   console.log(`    eventi registrati con il video finto: ${eventCount}`);
+  cam.once('dialog', (d) => d.accept());
   await cam.click('#cam-stop');
   await waitFor(() => view.$eval('#d-status', (e) => e.textContent === 'offline'), { label: 'camera offline sul visualizzatore' });
   check(true, 'lo stop della camera risulta offline sul visualizzatore');
@@ -377,6 +396,11 @@ try {
   check(await view.$eval('#cry-card', (e) => e.classList.contains('unavailable')), 'offline: riquadri in stato non disponibile');
 
   console.log('7. Ultimo ruolo ricordato e logout dalle impostazioni');
+  // Le due schede del test condividono localStorage: rendi "camera" l'ultimo ruolo in modo esplicito.
+  await cam.evaluate(() => { location.hash = '#/home'; });
+  await cam.waitForSelector('.role-card');
+  await cam.click('a[href="#/camera"]');
+  await cam.waitForSelector('#cam-start');
   await cam.evaluate(() => { location.hash = '#/'; });
   await waitFor(() => cam.evaluate(() => location.hash === '#/camera'), { label: 'apertura diretta nell\'ultimo ruolo' });
   check(true, 'il percorso vuoto apre direttamente l\'ultimo ruolo (camera)');
