@@ -116,7 +116,12 @@ const browser = await chromium.launch({
     '--autoplay-policy=no-user-gesture-required', '--allow-insecure-localhost',
   ],
 });
-const context = await browser.newContext({ permissions: ['camera', 'microphone', 'notifications'] });
+// E2E_VIEWPORT=390x844 per catturare gli screenshot a larghezza telefono.
+const vp = /^(\d+)x(\d+)$/.exec(process.env.E2E_VIEWPORT || '');
+const context = await browser.newContext({
+  permissions: ['camera', 'microphone', 'notifications'],
+  ...(vp ? { viewport: { width: Number(vp[1]), height: Number(vp[2]) }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : {}),
+});
 await context.route('**/firebasejs/**', (route) => route.fulfill({ path: FAKE, contentType: 'text/javascript' }));
 // Ignora la configurazione reale committata: il test verifica anche la schermata di configurazione.
 await context.route('**/firebase-config.js', (route) => route.fulfill({ body: '', contentType: 'text/javascript' }));
@@ -193,6 +198,10 @@ try {
   const cryLabel = await cam.$eval('#cry-label', (e) => e.textContent);
   console.log(`    movimento: ${motionText} | pianto: ${cryLabel} · ${cryText}`);
   await shot(cam, '04-camera');
+  await cam.click('#cam-dark');
+  await cam.waitForTimeout(300);
+  await shot(cam, '04b-camera-dark');
+  await cam.click('#dark-screen');
 
   console.log('3. Visualizzatore');
   const view = await context.newPage();
@@ -241,6 +250,9 @@ try {
   await waitFor(() => view.$$eval('#v-events li[data-level]', (els) => els.length > 0), { label: 'eventi nella pagina eventi' });
   check(true, 'la pagina eventi del visualizzatore elenca gli eventi');
   await shot(view, '05a-viewer-events');
+  await goSub(view, 'viewer', 'settings');
+  await shot(view, '05b-viewer-settings');
+  await goSub(view, 'viewer', '');
   await goSub(view, 'viewer', '');
 
   console.log('5. Video WebRTC');
